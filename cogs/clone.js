@@ -4,7 +4,7 @@ const {
     StringSelectMenuBuilder, ChannelType
 } = require('discord.js');
 
-const OWNER_ID = "1107355943408259112";
+const OWNER_ID = "1523911564841717932";
 const EMBED_COLOR = 0x8B0000;
 
 // ───────────────────────── مساعدات ─────────────────────────
