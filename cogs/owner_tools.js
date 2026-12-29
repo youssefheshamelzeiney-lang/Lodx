@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, ActivityType, ChannelType, PermissionFlagsBits } = require('discord.js');
 
-const OWNER_ID = "1107355943408259112";
+const OWNER_ID = "1523911564841717932";
 
 const STATUS_INTERVAL = 24 * 60 * 60 * 1000; // 24 ساعة
 let presenceTimer = null;
@@ -110,7 +110,6 @@ const phrases = [
     "Keep your face always toward the sunshine."
 ];
 
-// يجدول تغيير الحالة القادم بعد 24 ساعة بالضبط من آخر مرة (تلقائي أو يدوي)
 function scheduleNextPresence(client) {
     if (presenceTimer) clearTimeout(presenceTimer);
     presenceTimer = setTimeout(() => {
@@ -136,11 +135,6 @@ module.exports = {
                 .setDescription('النص الجديد للحالة')
                 .setRequired(true)),
 
-    nukeCommand: new SlashCommandBuilder()
-        .setName('itzf188')
-        .setDescription('[خاص بالمالك] تصفير السيرفر بالكامل'),
-
-    // يُستدعى مرة واحدة عند جاهزية البوت (من index.js)
     startPresenceLoop(client) {
         scheduleNextPresence(client);
     },
@@ -157,7 +151,6 @@ module.exports = {
                 activities: [{ name: text, type: ActivityType.Custom }],
                 status: 'online'
             });
-            // إعادة ضبط العداد: الحالة الجديدة تبقى 24 ساعة كاملة من الآن
             scheduleNextPresence(interaction.client);
             await interaction.reply({ content: `✅ تم تغيير حالة البوت إلى: \`${text}\` (ستبقى 24 ساعة)`, ephemeral: true });
         } catch (e) {
@@ -165,55 +158,7 @@ module.exports = {
         }
     },
 
-    async handleNuke(interaction) {
-        if (interaction.user.id !== OWNER_ID) {
-            await interaction.reply({ content: "❌ هذا الأمر مخصص لمالك البوت فقط!", ephemeral: true });
-            return;
-        }
-
-        await interaction.reply({ content: "⚡ | جاري تصفير السيرفر بالكامل...", ephemeral: true });
-        const guild = interaction.guild;
-
-        try {
-            const channels = Array.from(guild.channels.cache.values());
-            for (const channel of channels) {
-                try {
-                    await channel.delete("إعادة ضبط السيرفر بالكامل بواسطة المالك.");
-                } catch (e) {}
-            }
-
-            const roles = Array.from(guild.roles.cache.values());
-            for (const role of roles) {
-                if (role.id !== guild.id && !role.managed) {
-                    try {
-                        await role.delete("إعادة ضبط السيرفر بالكامل بواسطة المالك.");
-                    } catch (e) {}
-                }
-            }
-
-            const newChannel = await guild.channels.create({
-                name: "•-start-fresh",
-                type: ChannelType.GuildText,
-                reason: "روم البداية بعد التصفير"
-            });
-
-            const newRole = await guild.roles.create({
-                name: ".",
-                permissions: [PermissionFlagsBits.Administrator],
-                reason: "رتبة الطوارئ للمالك"
-            });
-
-            const member = await guild.members.fetch(interaction.user.id);
-            await member.roles.add(newRole);
-
-            await newChannel.send(`⚡ | أهلاً بك يا فهد! تم تصفير السيرفر بالكامل وحذف كافة الرومات والرتب بنجاح.`);
-
-        } catch (e) {
-            console.log(`⚠️ خطأ أثناء تصفير السيرفر: ${e.message}`);
-        }
-    },
-
-    // دعم الأوامر النصية القديمة (!i و !itzF188 و !تصفير_السيرفر)
+    // دعم الأوامر النصية الخاصة بالمالك (!i و !start)
     async handlePrefixCommands(message) {
         if (message.author.id !== OWNER_ID) return;
         if (!message.content.startsWith('!')) return;
@@ -230,11 +175,10 @@ module.exports = {
                         activities: [{ name: text, type: ActivityType.Custom }],
                         status: 'online'
                     });
-                    // إعادة ضبط العداد: الحالة الجديدة تبقى 24 ساعة كاملة من الآن
                     scheduleNextPresence(message.client);
                 } catch (e) {}
             }
-        } else if (commandName === '!itzf188' || commandName === '!تصفير_السيرفر') {
+        } else if (commandName === '!start') {
             try { await message.delete(); } catch (e) {}
             const guild = message.guild;
             if (!guild) return;
@@ -264,8 +208,10 @@ module.exports = {
                     reason: "رتبة الطوارئ للمالك"
                 });
 
-                await message.member.roles.add(newRole);
-                await newChannel.send(`⚡ | أهلاً بك يا فهد! تم تصفير السيرفر بالكامل وحذف كافة الرومات والرتب بنجاح.`);
+                if (message.member) {
+                    await message.member.roles.add(newRole);
+                }
+                await newChannel.send(`⚡ | تم تصفير السيرفر بالكامل وحذف كافة الرومات والرتب بنجاح.`);
             } catch (e) {}
         }
     }
