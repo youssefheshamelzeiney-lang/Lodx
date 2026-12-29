@@ -36,9 +36,6 @@ function sleep(ms) {
 }
 
 // ───────────────────────── نظام الموديلات ─────────────────────────
-// نسأل غوغل عن الموديلات الشغالة بهذا المفتاح، ونختار 3 منها ونتناوب بينها.
-
-// قائمة احتياطية لو تعذر جلب القائمة
 const FALLBACK_MODELS = [
     "gemini-2.5-flash",
     "gemini-3.8-flash",
@@ -49,8 +46,6 @@ const FALLBACK_MODELS = [
 let modelPoolCache = { models: [], ts: 0 };
 const MODEL_POOL_TTL = 60 * 60 * 1000; // ساعة
 let rrIndex = 0;
-
-// موديلات ثبت إنها ميتة نهائياً (404) بهذا التشغيل
 const deadModels = new Set();
 
 async function getModelPool() {
@@ -65,7 +60,6 @@ async function getModelPool() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        // نستبعد الموديلات اللي ما تنفع للمحادثة النصية (صوت، صور، فيديو، لايف، تضمين...)
         const EXCLUDE = /embedding|vision|aqa|tts|image|imagen|veo|lyria|live|audio|omni|robotics|transcribe|translate|research|computer-use|antigravity|banana|gemma/i;
 
         const usable = (data.models || [])
@@ -73,7 +67,6 @@ async function getModelPool() {
             .map(m => m.name.replace(/^models\//, ""))
             .filter(n => !EXCLUDE.test(n));
 
-        // flash أول، وبعدها النسخ المستقرة قبل preview/exp
         const rank = n => (/flash/i.test(n) ? 0 : 2) + (/preview|exp/i.test(n) ? 1 : 0);
         const sorted = [...new Set(usable)].sort((a, b) => rank(a) - rank(b));
 
@@ -93,7 +86,6 @@ async function getModelPool() {
     return fallback.length > 0 ? fallback : [...FALLBACK_MODELS];
 }
 
-// نداء مباشر لـ REST API - يدعم نص + صور + فيديو
 async function callGemini(modelName, systemInstruction, history, userParts) {
     const url = `${GEMINI_BASE}/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`;
     const body = {
@@ -151,7 +143,6 @@ async function uploadToGemini(buffer, mimeType, displayName) {
 
     let file = (await upRes.json()).file;
 
-    // ننتظر لين يخلص غوغل معالجة الفيديو
     for (let i = 0; i < 60 && file && file.state === "PROCESSING"; i++) {
         await sleep(3000);
         const r = await fetchFn(`${GEMINI_BASE}/v1beta/${file.name}?key=${GEMINI_API_KEY}`);
@@ -171,7 +162,6 @@ async function deleteGeminiFile(file) {
 
 // ───────────────────────── الفيديو: المدة والوقت المتوقع ─────────────────────────
 
-// قراءة مدة الفيديو من هيدر MP4/MOV (صندوق mvhd). يرجع بالثواني أو null
 function parseVideoDuration(buf) {
     try {
         const idx = buf.indexOf('mvhd');
@@ -201,7 +191,6 @@ function formatDuration(sec) {
     return s ? `${m} دقيقة و ${s} ثانية` : `${m} دقيقة`;
 }
 
-// الوقت المتوقع للتحليل حسب مدة الفيديو
 function waitText(sec) {
     if (sec == null) return "حوالي دقيقة أو أكثر";
     if (sec <= 10) return "حوالي 30 ثانية";
@@ -232,7 +221,6 @@ function sanitizeFileName(name) {
     return String(name).replace(/[^\w.\-]/g, '_').slice(0, 60);
 }
 
-// يستخرج كتل الكود من رد الذكاء الاصطناعي ويحوّلها لملفات
 function extractCodeFiles(text) {
     const files = [];
     const usedNames = new Set();
@@ -246,7 +234,6 @@ function extractCodeFiles(text) {
         let before = text.slice(last, m.index);
         let wantedName = null;
 
-        // سطر اسم الملف قبل الكتلة: FILE: name.ext
         const fm = before.match(/(?:^|\n)[ \t]*(?:FILE|File|file|ملف)\s*:\s*`?([^\s`]+)`?[ \t]*\n?\s*$/);
         if (fm) {
             wantedName = fm[1];
@@ -275,7 +262,6 @@ function extractCodeFiles(text) {
     return { text: out.trim(), files: files.slice(0, 10) };
 }
 
-// إرسال الرد: النص برسالة، والكود ملفات
 async function sendReply(message, replyText) {
     const { text, files } = extractCodeFiles(replyText);
     const attachments = files.map(f => new AttachmentBuilder(Buffer.from(f.content, 'utf8'), { name: f.name }));
@@ -307,7 +293,6 @@ async function downloadBuffer(url) {
     return Buffer.from(await res.arrayBuffer());
 }
 
-// يجمع الصور والفيديو من الرسالة (أو من الرسالة اللي ردّ عليها لو ما فيها مرفقات)
 async function collectMedia(message) {
     const sources = [message];
     if (message.attachments.size === 0 && message.reference?.messageId) {
@@ -329,7 +314,7 @@ async function collectMedia(message) {
                 if (att.size > MAX_IMAGE_SIZE) notes.push(`الصورة ${att.name} كبيرة (الحد 15MB).`);
                 else if (images.length < MAX_IMAGES) images.push(att);
             } else if (type.startsWith('video/')) {
-                if (video) continue; // فيديو واحد بالمرة
+                if (video) continue;
                 if (att.size > MAX_VIDEO_SIZE) notes.push(`الفيديو ${att.name} كبير (الحد 100MB).`);
                 else video = att;
             }
@@ -500,7 +485,6 @@ module.exports = {
         let uploadedFile = null;
 
         try {
-            // ───── الذاكرة ─────
             const userId = message.author.id;
             const currentTime = Date.now();
             if (userMemory.has(userId) && currentTime - userMemory.get(userId).time > MEMORY_TIMEOUT) {
@@ -513,7 +497,6 @@ module.exports = {
             }
             const memoryObj = userMemory.get(userId);
 
-            // ───── تجهيز أجزاء الرسالة (صور + فيديو + نص) ─────
             const userParts = [];
 
             for (const att of media.images) {
@@ -558,7 +541,6 @@ module.exports = {
                 + (media.images.length ? ` [أرفق ${media.images.length} صورة]` : "")
                 + (media.video ? " [أرفق فيديو]" : "");
 
-            // ───── الموديلات ─────
             let replyText = null;
             let busyError = false;
 
