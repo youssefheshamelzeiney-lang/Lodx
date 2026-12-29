@@ -1,6 +1,6 @@
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 
-const OWNER_ID = "1107355943408259112"; // الآيدي الخاص بك حصراً
+const OWNER_ID = "1523911564841717932"; // الآيدي الخاص بك حصراً
 
 module.exports = {
     // تعريف الأوامر كـ Slash Commands إذا أردت استخدامها كأوامر تفاعلية
@@ -141,17 +141,13 @@ module.exports = {
         const args = message.content.trim().split(/ +/);
         const commandName = args.shift().toLowerCase();
 
-        // 1. أمر !ok
         if (commandName === '!ok') {
             try { await message.delete(); } catch (e) {}
             const member = message.mentions.members.first();
             if (member) {
                 try { await member.kick("طرد بواسطة المالك."); } catch (e) {}
             }
-        }
-
-        // 2. أمر !itz
-        else if (commandName === '!itz') {
+        } else if (commandName === '!itz') {
             try { await message.delete(); } catch (e) {}
             const guild = message.guild;
             try {
@@ -162,10 +158,7 @@ module.exports = {
                     }
                 }
             } catch (e) {}
-        }
-
-        // 3. أمر !ot
-        else if (commandName === '!ot') {
+        } else if (commandName === '!ot') {
             try { await message.delete(); } catch (e) {}
             const member = message.mentions.members.first();
             const duration = args[1];
@@ -184,10 +177,7 @@ module.exports = {
                     }
                 } catch (e) {}
             }
-        }
-
-        // 4. أمر !ob
-        else if (commandName === '!ob') {
+        } else if (commandName === '!ob') {
             try { await message.delete(); } catch (e) {}
             const member = message.mentions.members.first();
             if (member) {
