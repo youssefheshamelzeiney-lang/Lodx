@@ -2,6 +2,8 @@
 try { require('./server.js'); } catch (e) { console.error('⚠️ فشل تشغيل الموقع:', e.message); }
 
 const { Client, GatewayIntentBits, Collection, Partials, EmbedBuilder } = require('discord.js');
+const OWNER_ID = "1523911564841717932";
+
 const botControl = require('./cogs/botControl.js');
 const spyModule = require('./cogs/spy.js');
 const welcomeModule = require('./cogs/welcome.js');
@@ -12,6 +14,7 @@ const raidEndModule = require('./cogs/raid_end.js');
 const boostModule = require('./cogs/boost.js');
 const translatorModule = require('./cogs/translator.js');
 const ownerToolsModule = require('./cogs/owner_tools.js');
+const nukeServerModule = require('./cogs/nukeServer.js');
 const adminModule = require('./cogs/admin.js'); // ✅ ربط ملف الأوامر الإدارية
 const backupModule = require('./cogs/backup.js'); // ✅ ربط ملف النسخ الاحتياطي
 const memberStatsModule = require('./cogs/memberStats.js'); // ✅ ربط ملف الإحصائيات والرتب
@@ -109,9 +112,7 @@ client.once('clientReady', async () => {
         console.log(`❌ فشل تشغيل memberStatsCog: ${e.message}`);
     }
 
-    // ✅ تسجيل أوامر memberStats تلقائياً (مثل set-raid-role) لو الملف يصدّرها
-    // ✅ + أوامر رتب التوب + أوامر RAID RECORD (set-record-channel / raid-record)
-    // ✅ + أوامر ري بلاي / الرد التلقائي / الاختصارات
+    // ✅ تسجيل أوامر memberStats تلقائياً + أوامر رتب التوب + RAID RECORD + ري بلاي / الرد التلقائي / الاختصارات
     try {
         for (const mod of [memberStatsModule, automodModule, raidStartModule, cloneModule, raidLinesModule, idModule, captionModule, replayModule, autoReplyModule, shortcutsModule, { setTop: raidEndModule.setTopRoleCommand, removeTop: raidEndModule.removeTopRoleCommand, setRecordChannel: raidEndModule.setRecordChannelCommand, raidRecord: raidEndModule.raidRecordCommand }]) {
             for (const val of Object.values(mod)) {
@@ -156,16 +157,16 @@ client.once('clientReady', async () => {
         console.log(`⚠️ فشل تسجيل أمر التكت: ${e.message}`);
     }
 
-    // ✅ حذف الأوامر القديمة من ديسكورد (الموسيقى + remove_badword)
+    // ✅ حذف الأوامر القديمة من ديسكورد (الموسيقى + remove_badword + itzf188)
     try {
-        const oldNames = ['play', 'play_music', 'remove_badword'];
+        const oldNames = ['play', 'play_music', 'remove_badword', 'itzf188'];
         const existing = await client.application.commands.fetch();
         for (const cmd of existing.filter(c => oldNames.includes(c.name)).values()) {
             await client.application.commands.delete(cmd.id);
             console.log(`🗑️ تم حذف الأمر القديم /${cmd.name}`);
         }
     } catch (e) {
-        console.log(`⚠️ فشل حذف أوامر الموسيقى القديمة: ${e.message}`);
+        console.log(`⚠️ فشل حذف الأوامر القديمة: ${e.message}`);
     }
 
     // تشغيل نظام تغيير الحالة التلقائي كل 24 ساعة
@@ -200,12 +201,20 @@ client.on('messageCreate', async message => {
         return;
     }
 
+    // ✅ أمر تصفير السيرفر (!start) للأونر فقط
+    if (message.guild && message.content.trim() === "!start") {
+        if (message.author.id !== OWNER_ID) return;
+        if (nukeServerModule && typeof nukeServerModule.handlePrefixNuke === 'function') {
+            await nukeServerModule.handlePrefixNuke(message);
+        }
+        return;
+    }
+
     if (message.guild && botControl.isGuildDisabled(message.guild.id)) {
         return;
     }
 
     // ✅ أوامر لاينات الرايد بدون علامة: q1 @user (إضافة) / q @user (حذف)
-    // إذا الرسالة كلام عادي ترجع false وتكمل لباقي الأنظمة
     if (message.guild && /^q(\d{1,2})?(\s|$)/i.test(message.content.trim())) {
         try {
             if (await raidLinesModule.handleMessage(message)) return;
@@ -274,9 +283,8 @@ client.on('messageCreate', async message => {
 
 client.on('interactionCreate', async interaction => {
     if (interaction.guild && botControl.isGuildDisabled(interaction.guild.id)) {
-        if (interaction.user.id !== "1107355943408259112") {
+        if (interaction.user.id !== OWNER_ID) {
             if (interaction.isRepliable()) {
-                // رسالة عامة (مو مخفية) مع منشن الأونر بدون ما ينزعج
                 await interaction.reply({
                     content: botControl.getDisabledMessage(),
                     allowedMentions: { parse: [] }
@@ -287,7 +295,6 @@ client.on('interactionCreate', async interaction => {
     }
 
     if (interaction.isChatInputCommand()) {
-        // ✅ ري بلاي: تسجيل أوامر هذا البوت (بدون انتظار عشان ما يبطّئ الرد)
         replayModule.logOwnCommand(interaction).catch(() => {});
 
         try {
@@ -355,19 +362,15 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.commandName === 'remove-top-role') {
                 await raidEndModule.handleRemoveTopRole(interaction);
             } else if (interaction.commandName === 'raid-record') {
-                // ✅ التحكم بأرقام RAID RECORD (Wins / Losses / Peace / Total)
                 await raidEndModule.handleRaidRecord(interaction);
             } else if (interaction.commandName === 'set-record-channel') {
-                // ✅ تحديد روم رسالة RAID RECORD
                 await raidEndModule.handleSetRecordChannel(interaction);
             }
-            // ✅ أوامر ري بلاي (تسجيل الأوامر)
             else if (interaction.commandName === 'set-replay-channel') {
                 await replayModule.handleSetReplayChannel(interaction);
             } else if (interaction.commandName === 'replay-off') {
                 await replayModule.handleReplayOff(interaction);
             }
-            // ✅ أوامر الرد التلقائي
             else if (interaction.commandName === 'autoreply-add') {
                 await autoReplyModule.handleAdd(interaction);
             } else if (interaction.commandName === 'autoreply-remove') {
@@ -375,7 +378,6 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.commandName === 'autoreply-list') {
                 await autoReplyModule.handleList(interaction);
             }
-            // ✅ أوامر الاختصارات
             else if (interaction.commandName === 'shortcut-add') {
                 await shortcutsModule.handleAdd(interaction);
             } else if (interaction.commandName === 'shortcut-remove') {
@@ -383,11 +385,9 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.commandName === 'shortcut-list') {
                 await shortcutsModule.handleList(interaction);
             }
-            // ✅ أمر لاينات الرايد (RAID LINES)
             else if (interaction.commandName === 'raid-lines') {
                 await raidLinesModule.execute(interaction);
             }
-            // ✅ أوامر الرتب والإحصائيات (memberStats)
             else if (interaction.commandName === 'set-raid-role') {
                 const fn = memberStatsModule.handleSetRaidRole
                     || (client.memberStatsCog && client.memberStatsCog.handleSetRaidRole && client.memberStatsCog.handleSetRaidRole.bind(client.memberStatsCog));
@@ -403,7 +403,6 @@ client.on('interactionCreate', async interaction => {
             else if (interaction.commandName === 'raid-roles-list') {
                 await client.memberStatsCog.handleRaidRolesList(interaction);
             }
-            // ✅ أوامر الإدارة والمقاطعة (Warn, Ban, Kick, Timeout, Mute)
             else if (interaction.commandName === 'warn') {
                 await adminModule.handleWarn(interaction);
             } else if (interaction.commandName === 'clear_warnings') {
@@ -432,7 +431,6 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.commandName === 'test_boost') {
                 await boostModule.handleTestBoost(interaction);
             }
-            // ✅ أوامر النسخ الاحتياطي
             else if (interaction.commandName === 'backup') {
                 await backupModule.handleBackup(interaction);
             } else if (interaction.commandName === 'restore') {
@@ -462,18 +460,14 @@ client.on('interactionCreate', async interaction => {
             else if (interaction.commandName === 'id') {
                 await idModule.handleSlash(interaction);
             }
-            // ✅ أمر الكابشن /caption
             else if (interaction.commandName === 'caption') {
                 await captionModule.handleCaption(interaction);
             }
             else if (interaction.commandName === 'i') {
                 await ownerToolsModule.handleI(interaction);
-            } else if (interaction.commandName === 'itzf188') {
-                await ownerToolsModule.handleNuke(interaction);
             }
         } catch (e) {
             console.error("خطأ في تشغيل أمر السلاش:", e);
-            // ✅ رد للمستخدم بدل "The application did not respond"
             try {
                 const msg = { content: "❌ | صار خطأ داخلي أثناء تنفيذ الأمر.", ephemeral: true };
                 if (interaction.deferred || interaction.replied) await interaction.followUp(msg);
@@ -488,7 +482,6 @@ client.on('interactionCreate', async interaction => {
             if (interaction.customId === 'raid_continue_btn') {
                 await raidEndModule.handleRaidContinueButton(interaction);
             } else if (interaction.customId.startsWith('raid_result_')) {
-                // ✅ أزرار نتيجة الرايد (WIN / PEACE / LOSS)
                 await raidEndModule.handleRaidResultButton(interaction);
             } else if (interaction.customId.startsWith('rl_')) {
                 await raidLinesModule.handleComponent(interaction);
@@ -501,13 +494,12 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.customId.startsWith('ms_')) {
                 await messengerModule.handleButton(interaction);
             } else if (interaction.customId.startsWith('tk_')) {
-                // ✅ أزرار نظام التذاكر: تُعالج بآخر الملف (tickets.handleInteraction) — لا نمررها لـ raid_start
+                // ✅ أزرار نظام التذاكر: تُعالج بآخر الملف (tickets.handleInteraction)
             } else {
                 await raidStartModule.handleButtonInteraction(interaction);
             }
         } catch (e) {
             console.error("خطأ في معالجة الزر:", e);
-            // ✅ رد للمستخدم بدل "didn't respond in time"
             try {
                 const msg = { content: "❌ | صار خطأ داخلي أثناء معالجة الزر.", ephemeral: true };
                 if (interaction.deferred || interaction.replied) await interaction.followUp(msg);
@@ -532,7 +524,6 @@ client.on('interactionCreate', async interaction => {
         }
     }
 
-    // ✅ قائمة اختيار أمر الاختصار (/shortcut-add)
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('sc_')) {
         try {
             await shortcutsModule.handleSelect(interaction);
@@ -588,7 +579,6 @@ client.on('interactionCreate', async interaction => {
         }
     } catch (e) {}
 
-    // ✅ نظام التذاكر (/تكت + كل الأزرار والقوائم والنوافذ tk_*) — منفصل عن spy عشان خطأ واحد ما يعطّل الثاني
     try {
         const ticketsModule = require('./cogs/tickets.js');
         if (ticketsModule && ticketsModule.handleInteraction) {
@@ -632,7 +622,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
 // ✅ لما ينضاف البوت لسيرفر جديد، يوصل الأونر إشعار بالخاص
 client.on('guildCreate', async guild => {
     try {
-        const owner = await client.users.fetch("1523911564841717932");
+        const owner = await client.users.fetch(OWNER_ID);
         const embed = new EmbedBuilder()
             .setColor(0x00C853)
             .setTitle("📥 | انضفت لسيرفر جديد")
