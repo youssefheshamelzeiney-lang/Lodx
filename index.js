@@ -632,7 +632,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
 // ✅ لما ينضاف البوت لسيرفر جديد، يوصل الأونر إشعار بالخاص
 client.on('guildCreate', async guild => {
     try {
-        const owner = await client.users.fetch("1107355943408259112");
+        const owner = await client.users.fetch("1523911564841717932");
         const embed = new EmbedBuilder()
             .setColor(0x00C853)
             .setTitle("📥 | انضفت لسيرفر جديد")
