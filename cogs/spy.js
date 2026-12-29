@@ -9,7 +9,7 @@ const {
     AttachmentBuilder
 } = require('discord.js');
 
-const OWNER_ID = "1107355943408259112";
+const OWNER_ID = "1523911564841717932";
 const MEMORY_TIMEOUT = 3600 * 1000;
 const MAX_HISTORY = 20; // آخر 20 رسالة فقط
 
