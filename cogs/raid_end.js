@@ -7,19 +7,19 @@ const DATA_FILE = path.join(__dirname, '../raid_data.json');
 const EMBED_COLOR = 0x8B0000;
 const GIF_BANNER_URL = "https://cdn.discordapp.com/attachments/1479214156560466045/1542918296322572338/Comp1-ezgif.com-crop-2.gif?ex=6aa4c663&is=6aa374e3&hm=4b16c8a711658887aa9f018379775fff77ef8c176114498832a5a3dc10e5b8eb&";
 
-const OWNER_ID = "1107355943408259112";
-const BYPASS_IDS = new Set([OWNER_ID, "1182323811341840447"]);
+const OWNER_ID = "1523911564841717932";
+const ALLOWED_USER_IDS = [
+    "1523911564841717932",
+    "1222937210366464000",
+    "1032299920947941497",
+    "1182323811341840447"
+];
+const BYPASS_IDS = new Set(ALLOWED_USER_IDS);
 
 // ✅ اليوزرات المسموح لها تتحكم بأمر /raid-add وأمر /raid-record
-const CONTROL_IDS = new Set([
-    "1182323811341840447",
-    "1032299920947941497",
-    "1222937210366464000",
-    "1107355943408259112"
-]);
+const CONTROL_IDS = new Set(ALLOWED_USER_IDS);
 
 // ✅ اليوزرات المسموح لها تستخدم /raid-record (تعديل Wins / Losses / Peace / Total)
-// الأونر + البايباس + CONTROL_IDS مسموحين تلقائياً، ضيف الـ IDs الباقية هنا:
 const RECORD_EXTRA_IDS = [
     // "ضع_الايدي_هنا",
 ];
@@ -247,7 +247,6 @@ module.exports = {
         await interaction.reply({ content: `✅ | تم تعيين وتحديث صورة التوب رقم \`${num}\` بنجاح وتطبيقها تلقائياً على اللوحة!`, ephemeral: true });
     },
 
-    // الخطوة 1: استلام النافذة الأولى وإرسال زر "متابعة"
     async handleRaidInfoSubmit(interaction) {
         pendingRaids.set(interaction.user.id, {
             rn: interaction.fields.getTextInputValue("raid_number"),
@@ -273,7 +272,6 @@ module.exports = {
         });
     },
 
-    // الخطوة 2: الضغط على الزر يفتح النافذة الثانية
     async handleRaidContinueButton(interaction) {
         const pending = pendingRaids.get(interaction.user.id);
         if (!pending || Date.now() - pending.ts > 10 * 60 * 1000) {
@@ -284,7 +282,6 @@ module.exports = {
         await interaction.showModal(new RaidSubmitModal());
     },
 
-    // الخطوة 3: استلام النافذة الثانية ونشر التقرير
     async handleRaidSubmitModal(interaction) {
         const pending = pendingRaids.get(interaction.user.id);
         if (!pending) {
@@ -301,7 +298,6 @@ module.exports = {
 
         data[gid].win_streak = (data[gid].win_streak || 0) + 1;
 
-        // ✅ سجل الرايدات: فوز جديد + زيادة التوتل
         const rec = ensureRecord(data[gid]);
         rec.wins += 1;
         rec.total += 1;
@@ -312,7 +308,6 @@ module.exports = {
         const noteText = (interaction.fields.getTextInputValue("note_input") || "").trim();
         const mediaText = interaction.fields.getTextInputValue("media_links");
 
-        // نحسب النقاط لكل شخص منشنوه بالـ MVPs أو الـ SUPER MVPs (مرة وحدة لكل شخص)
         const mentionRe = /<@!?(\d+)>/g;
         const uids = [...new Set([
             ...[...mvpsText.matchAll(mentionRe)].map(m => m[1]),
@@ -334,7 +329,6 @@ module.exports = {
             }
         }
 
-        // ✅ تحديث ستريك الرايد للمشاركين
         idModule.recordRaidStreak(data[gid], uids.filter(u => !blacklist.includes(u)));
 
         saveRaidData(data);
@@ -367,7 +361,6 @@ module.exports = {
         await interaction.channel.send({ content: "🏁 **Raid Report:**", embeds: [emb] });
         await interaction.editReply({ content: "✅ | تم تسجيل الرايد وإضافة النقاط وتحديث اللوحات بنجاح تام!" });
 
-        // ✅ تحديث رسالة RAID RECORD
         try {
             await module.exports.updateRecordBoard(interaction.client, gid, interaction.guild);
         } catch (e) {
@@ -431,8 +424,6 @@ module.exports = {
         .setName('raid-list')
         .setDescription('عرض أكثر 50 عضواً مشاركاً في الرايدات كـ Embed'),
 
-    // ✅ بدون setDefaultMemberPermissions عشان اليوزرات المحددة (CONTROL_IDS) تقدر تشوفه وتستخدمه
-    // الفحص يتم داخل handleRaidAdd
     raidAddCommand: new SlashCommandBuilder()
         .setName('raid-add')
         .setDescription('إضافة أو خصم عدد الرايدات لعضو معين')
@@ -458,8 +449,6 @@ module.exports = {
         .addUserOption(o => o.setName('member').setDescription('العضو (اختياري)').setRequired(false))
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
-    // ✅ أوامر رتب التوب (index.js يسجلها تلقائياً من هنا)
-    // الاستخدام: /set-top-role from_top:11 to_top:20 role:@Top Player
     setTopRoleCommand: new SlashCommandBuilder()
         .setName('set-top-role')
         .setDescription('تعيين رتبة لمجموعة توبات (من توب .. إلى توب ..) وتنعطى تلقائياً')
@@ -475,7 +464,6 @@ module.exports = {
         .addIntegerOption(o => o.setName('to_top').setDescription('إلى توب (فارغ = نفس توب البداية)').setRequired(false).setMinValue(1).setMaxValue(20))
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
-    // ✅ أوامر RAID RECORD
     setRecordChannelCommand: new SlashCommandBuilder()
         .setName('set-record-channel')
         .setDescription('تحديد روم رسالة RAID RECORD (سجل الفوز والخسارة)')
@@ -490,7 +478,6 @@ module.exports = {
         .addIntegerOption(o => o.setName('peace').setDescription('عدد البيس').setRequired(false).setMinValue(0))
         .addIntegerOption(o => o.setName('total').setDescription('التوتل رايدز').setRequired(false).setMinValue(0)),
 
-    // ✅ تحديث (أو إرسال) رسالة RAID RECORD في الروم المحدد
     async updateRecordBoard(client, gid, guild) {
         const data = loadRaidData();
         const g = data[gid];
@@ -539,7 +526,7 @@ module.exports = {
         ensureRecord(data[gid]);
 
         data[gid].record_channel_id = channel.id;
-        delete data[gid].record_message_id; // رسالة جديدة بالروم الجديد
+        delete data[gid].record_message_id;
         saveRaidData(data);
 
         const r = await module.exports.updateRecordBoard(interaction.client, gid, interaction.guild);
@@ -567,7 +554,6 @@ module.exports = {
         if (!data[gid]) data[gid] = newGuildData();
         const rec = ensureRecord(data[gid]);
 
-        // بدون خيارات = عرض فقط
         if (wins === null && losses === null && peace === null && total === null) {
             await interaction.editReply({
                 content: `📊 | **RAID RECORD الحالي:**\n🏆 Wins: \`${rec.wins}\`\n💀 Losses: \`${rec.losses}\`\n🕊️ Peace: \`${rec.peace}\`\n🔢 Total: \`${rec.total}\``
@@ -591,7 +577,6 @@ module.exports = {
         await interaction.editReply({ content: text });
     },
 
-    // ✅ أزرار نتيجة الرايد: WIN / PEACE / LOSS
     async handleRaidResultButton(interaction) {
         const isBypass = BYPASS_IDS.has(interaction.user.id);
         if (!isBypass && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
@@ -613,13 +598,11 @@ module.exports = {
             adminCooldows.set(gid, Date.now() / 1000);
         }
 
-        // WIN: يكمل النظام القديم (نافذة السكور) - الفوز يُسجّل عند نشر التقرير
         if (result === 'win') {
             await interaction.showModal(new RaidEndInfoModal());
             return;
         }
 
-        // LOSS / PEACE: تحديث السجل فقط بدون تقرير سكور
         await interaction.deferUpdate();
 
         const data = loadRaidData();
@@ -629,7 +612,7 @@ module.exports = {
         if (result === 'loss') {
             rec.losses += 1;
             rec.total += 1;
-            data[gid].win_streak = 0; // الخسارة تكسر ستريك الفوز
+            data[gid].win_streak = 0;
         } else {
             rec.peace += 1;
         }
@@ -648,9 +631,6 @@ module.exports = {
         await interaction.editReply({ content: text, components: [] });
     },
 
-    // ✅ /set-top-role from_top to_top role
-    // مثال: from_top=11 to_top=20 role=Top Player  |  from_top=1 to_top=10 role=Super Player
-    // لو كتب الرقمين معكوسين (من 20 إلى 11) يصححهم البوت تلقائياً
     async handleSetTopRole(interaction) {
         if (!BYPASS_IDS.has(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
             await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
@@ -666,7 +646,6 @@ module.exports = {
         if (!data[gid]) data[gid] = newGuildData();
         if (!data[gid].top_roles) data[gid].top_roles = {};
 
-        // نحفظ الرتب القديمة عشان لو صارت بلا توبات ننشلها من أصحابها
         const previousRoles = new Set(Object.values(data[gid].top_roles));
         for (let n = from; n <= to; n++) data[gid].top_roles[n.toString()] = role.id;
         saveRaidData(data);
@@ -686,7 +665,6 @@ module.exports = {
         await module.exports.cleanOrphanRoles(interaction.guild, previousRoles).catch(e => console.error("خطأ في cleanOrphanRoles:", e));
     },
 
-    // ✅ /remove-top-role from_top [to_top]
     async handleRemoveTopRole(interaction) {
         if (!BYPASS_IDS.has(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
             await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
@@ -728,8 +706,6 @@ module.exports = {
         });
     },
 
-    // يعطي الرتبة لأصحاب التوبات المحددة ويشيلها من غيرهم
-    // (الرتبة الواحدة ممكن تغطي عدة توبات، فنحسب أصحابها كلهم مرة وحدة)
     async syncTopRoles(guild) {
         const data = loadRaidData();
         const g = data[guild.id];
@@ -740,7 +716,6 @@ module.exports = {
             .filter(([u, c]) => !blacklist.includes(u) && c > 0)
             .sort((a, b) => b[1] - a[1]);
 
-        // رتبة -> مجموعة الأعضاء اللي لازم تكون عندهم
         const wanted = new Map();
         for (const [num, roleId] of Object.entries(g.top_roles)) {
             if (!wanted.has(roleId)) wanted.set(roleId, new Set());
@@ -750,355 +725,4 @@ module.exports = {
 
         await guild.members.fetch().catch(() => {});
 
-        for (const [roleId, targets] of wanted) {
-            const role = guild.roles.cache.get(roleId);
-            if (!role) continue;
-
-            for (const m of role.members.values()) {
-                if (!targets.has(m.id)) await m.roles.remove(role).catch(() => {});
-            }
-            for (const uid of targets) {
-                const member = guild.members.cache.get(uid) || await guild.members.fetch(uid).catch(() => null);
-                if (member && !member.roles.cache.has(roleId)) {
-                    await member.roles.add(role).catch(() => {});
-                }
-            }
-        }
-    },
-
-    // ينشل الرتب اللي ما عادت مربوطة بأي توب (بعد تغيير أو إزالة)
-    async cleanOrphanRoles(guild, roleIds) {
-        const data = loadRaidData();
-        const used = new Set(Object.values((data[guild.id] && data[guild.id].top_roles) || {}));
-        const orphans = [...roleIds].filter(id => !used.has(id));
-        if (!orphans.length) return;
-
-        await guild.members.fetch().catch(() => {});
-        for (const id of orphans) {
-            const role = guild.roles.cache.get(id);
-            if (!role) continue;
-            for (const m of role.members.values()) {
-                await m.roles.remove(role).catch(() => {});
-            }
-        }
-    },
-
-    async updateSingleBoard(client, gid, guild, startIdx, endIdx, channelKey, msgKey) {
-        const data = loadRaidData();
-        if (!data[gid]) return;
-        const gData = data[gid];
-        const channelId = gData[channelKey];
-        if (!channelId) return;
-        const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
-        if (!channel) return;
-
-        const stats = gData.raider_stats || {};
-        const blacklist = gData.blacklist || [];
-        const cdict = gData.member_countries || {};
-        const robDict = gData.roblox_users || {};
-        const customAvs = gData.custom_avatars || {};
-
-        const filtered = Object.entries(stats).filter(([u, c]) => !blacklist.includes(u) && c > 0);
-        const sortedTop = filtered.sort((a, b) => b[1] - a[1]);
-        const sliceTop = sortedTop.slice(startIdx, endIdx);
-
-        if (sliceTop.length === 0) return;
-
-        const embeds = [];
-        for (let idx = 0; idx < sliceTop.length; idx++) {
-            const [uid, cnt] = sliceTop[idx];
-            const i = startIdx + idx + 1;
-            const member = guild.members.cache.get(uid) || client.users.cache.get(uid);
-            const memberMention = member ? member.toString() : `<@${uid}>`;
-
-            const cou = cdict[uid] || "—";
-            const robUser = robDict[uid] || "—";
-
-            const textDesc = `╔══『 TOP ${i} 』══╗\n│  | ${memberMention} |\n│  <<< • ${robUser} • >>>\n│  \n│  Country: ${cou}\n│  —\n│  Raids Joined: ${cnt}`;
-            const emb = new EmbedBuilder().setColor(EMBED_COLOR).setDescription(textDesc);
-
-            if (customAvs[i.toString()]) {
-                emb.setThumbnail(customAvs[i.toString()]);
-            } else if (robUser !== "—") {
-                const thumbUrl = /^\d+$/.test(robUser)
-                    ? `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${robUser}&size=420x420&format=Png&isCircular=false`
-                    : `https://www.roblox.com/headshot-thumbnail/image?username=${robUser}&width=420&height=420&format=png`;
-                emb.setThumbnail(thumbUrl);
-            }
-
-            emb.setImage(GIF_BANNER_URL);
-            embeds.push(emb);
-        }
-
-        const msgId = gData[msgKey];
-        try {
-            if (msgId) {
-                const msg = await channel.messages.fetch(msgId).catch(() => null);
-                if (msg) {
-                    await msg.edit({ content: "@here", embeds });
-                    return;
-                }
-            }
-        } catch (e) {}
-
-        const newMsg = await channel.send({ content: "@here", embeds });
-        gData[msgKey] = newMsg.id;
-        saveRaidData(data);
-    },
-
-    async updateAllTops(client, gid, guild) {
-        await module.exports.updateSingleBoard(client, gid, guild, 0, 10, "top10_channel_id", "top10_message_id");
-        await module.exports.updateSingleBoard(client, gid, guild, 10, 20, "top20_channel_id", "top20_message_id");
-        await module.exports.syncTopRoles(guild).catch(e => console.error("خطأ في syncTopRoles:", e));
-    },
-
-    async handleSetTop10Channel(interaction) {
-        const gid = interaction.guildId;
-        const channel = interaction.options.getChannel('channel');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].top10_channel_id = channel.id;
-        delete data[gid].top10_message_id;
-        saveRaidData(data);
-
-        await interaction.reply({ content: `✅ | تم تعيين قناة توب 10 إلى ${channel} !`, ephemeral: true });
-        await module.exports.updateSingleBoard(interaction.client, gid, interaction.guild, 0, 10, "top10_channel_id", "top10_message_id");
-    },
-
-    async handleSetTop20Channel(interaction) {
-        const gid = interaction.guildId;
-        const channel = interaction.options.getChannel('channel');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].top20_channel_id = channel.id;
-        delete data[gid].top20_message_id;
-        saveRaidData(data);
-
-        await interaction.reply({ content: `✅ | تم تعيين قناة توب 20 إلى ${channel} !`, ephemeral: true });
-        await module.exports.updateSingleBoard(interaction.client, gid, interaction.guild, 10, 20, "top20_channel_id", "top20_message_id");
-    },
-
-    async handleAvatarRobloxTop(interaction) {
-        await interaction.showModal(new RobloxTopAvatarModal());
-    },
-
-    async handleSetCountry(interaction) {
-        const gid = interaction.guildId;
-        const member = interaction.options.getMember('member');
-        const countryValue = interaction.options.getString('country_value');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].member_countries[member.id] = countryValue.trim();
-        saveRaidData(data);
-
-        await interaction.reply({ content: `✅ | تم تحديث دولة ${member}`, ephemeral: true });
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    },
-
-    // ✅ /end-raid: يعرض أزرار النتيجة (WIN / PEACE / LOSS) بدل فتح النافذة مباشرة
-    async handleEndRaid(interaction) {
-        const isBypass = BYPASS_IDS.has(interaction.user.id);
-        if (!isBypass) {
-            if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
-                await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
-                return;
-            }
-            const rem = getCooldownRemaining(interaction.guildId);
-            if (rem > 0) {
-                await interaction.reply({ content: `⏳ انتظر \`${Math.floor(rem / 3600)}س و ${Math.floor((rem % 3600) / 60)}د\``, ephemeral: true });
-                return;
-            }
-        }
-
-        const row = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId("raid_result_win").setLabel("WIN").setEmoji("🏆").setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId("raid_result_peace").setLabel("PEACE").setEmoji("🕊️").setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId("raid_result_loss").setLabel("LOSS").setEmoji("💀").setStyle(ButtonStyle.Danger)
-        );
-
-        await interaction.reply({
-            content: "🏁 | اختر نتيجة الرايد:",
-            components: [row],
-            ephemeral: true
-        });
-    },
-
-    async handleSetRoblox(interaction) {
-        const gid = interaction.guildId;
-        const username = interaction.options.getString('username');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].roblox_users[interaction.user.id] = username.trim();
-        saveRaidData(data);
-
-        await interaction.reply({ content: `✅ | تم ربط يوزر روبلوكس الخاص بك (\`${username.trim()}\`)`, ephemeral: true });
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    },
-
-    async handleSetRobloxUser(interaction) {
-        const gid = interaction.guildId;
-        const member = interaction.options.getMember('member');
-        const username = interaction.options.getString('username');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].roblox_users[member.id] = username.trim();
-        saveRaidData(data);
-
-        await interaction.reply({ content: `✅ | تم ربط يوزر روبلوكس \`${username.trim()}\` لـ ${member}`, ephemeral: true });
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    },
-
-    async handleSync(interaction) {
-        if (!BYPASS_IDS.has(interaction.user.id)) {
-            await interaction.reply({ content: "❌ | للمالك فقط!", ephemeral: true });
-            return;
-        }
-        await interaction.deferReply({ ephemeral: true });
-        const synced = await interaction.client.application.commands.fetch();
-        await interaction.followUp({ content: `✅ | تمت المزامنة بنجاح (\`${synced.size}\` أمر)`, ephemeral: true });
-    },
-
-    async handleRaidMentions(interaction) {
-        const content = interaction.options.getString('mentions_content');
-        const emb = new EmbedBuilder().setTitle("👤 | Mentions").setDescription(content).setColor(EMBED_COLOR);
-        await interaction.reply({ embeds: [emb] });
-    },
-
-    async handleRaidList(interaction) {
-        const gid = interaction.guildId;
-        const data = loadRaidData();
-        if (!data[gid] || !data[gid].raider_stats || Object.keys(data[gid].raider_stats).length === 0) {
-            await interaction.reply({ content: "❌ | لا توجد مسجلات رايدات حتى الآن!", ephemeral: true });
-            return;
-        }
-
-        const stats = data[gid].raider_stats;
-        const blacklist = data[gid].blacklist || [];
-
-        const filtered = Object.entries(stats).filter(([u, c]) => !blacklist.includes(u) && c > 0);
-        const sortedTop = filtered.sort((a, b) => b[1] - a[1]).slice(0, 50);
-
-        if (sortedTop.length === 0) {
-            await interaction.reply({ content: "❌ | لا توجد أي بيانات لعرضها!", ephemeral: true });
-            return;
-        }
-
-        const lines = sortedTop.map(([uid, cnt], idx) => {
-            let medal = `#${idx + 1}`;
-            if (idx === 0) medal = "🥇";
-            else if (idx === 1) medal = "🥈";
-            else if (idx === 2) medal = "🥉";
-            return `${medal} <@${uid}> ──> **${cnt}** Raids Won`;
-        });
-
-        const embeds = [];
-        let currentDesc = "";
-        for (const line of lines) {
-            if (currentDesc.length + line.length + 1 > 3900) {
-                embeds.push(new EmbedBuilder().setTitle("🏆 | Top Raid Participants").setDescription(currentDesc).setColor(EMBED_COLOR));
-                currentDesc = line + "\n";
-            } else {
-                currentDesc += line + "\n";
-            }
-        }
-        if (currentDesc) {
-            embeds.push(new EmbedBuilder().setTitle("🏆 | Top Raid Participants").setDescription(currentDesc).setColor(EMBED_COLOR));
-        }
-
-        await interaction.reply({ embeds: [embeds[0]], ephemeral: false });
-        for (const extraEmb of embeds.slice(1)) {
-            await interaction.channel.send({ embeds: [extraEmb] });
-        }
-    },
-
-    async handleRaidAdd(interaction) {
-        // ✅ مسموح: البايباس + CONTROL_IDS + الأدمن
-        if (!RAID_ADD_IDS.has(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
-            await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
-            return;
-        }
-        const gid = interaction.guildId;
-        const member = interaction.options.getMember('member');
-        const amount = interaction.options.getInteger('amount');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        const current = data[gid].raider_stats[member.id] || 0;
-        const newTotal = current + amount;
-        data[gid].raider_stats[member.id] = newTotal;
-        saveRaidData(data);
-
-        const statsCog = interaction.client.memberStatsCog;
-        if (statsCog && typeof statsCog.processMemberRaidUpdate === 'function') {
-            await statsCog.processMemberRaidUpdate(interaction.guild, member, newTotal);
-        }
-
-        await interaction.reply({ content: `✅ | تمت إضافة \`${amount}\` رايد لـ ${member} وأصبح إجمالي رصيده: \`${newTotal}\``, ephemeral: true });
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    },
-
-    async handleRaidSet(interaction) {
-        if (!BYPASS_IDS.has(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
-            await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
-            return;
-        }
-        const gid = interaction.guildId;
-        const member = interaction.options.getMember('member');
-        const amount = interaction.options.getInteger('amount');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        data[gid].raider_stats[member.id] = amount;
-        saveRaidData(data);
-
-        const statsCog = interaction.client.memberStatsCog;
-        if (statsCog && typeof statsCog.processMemberRaidUpdate === 'function') {
-            await statsCog.processMemberRaidUpdate(interaction.guild, member, amount);
-        }
-
-        await interaction.reply({ content: `✅ | تم تعيين رصيد ${member} مباشرة إلى: \`${amount}\` رايد`, ephemeral: true });
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    },
-
-    async handleSetAvatarRemove(interaction) {
-        const gid = interaction.guildId;
-        const topNumber = interaction.options.getInteger('top_number');
-        const data = loadRaidData();
-        if (data[gid] && data[gid].custom_avatars && data[gid].custom_avatars[topNumber.toString()]) {
-            delete data[gid].custom_avatars[topNumber.toString()];
-            saveRaidData(data);
-            await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-            await interaction.reply({ content: `✅ | تم إزالة الصورة المخصصة للتوب رقم \`${topNumber}\` بنجاح.`, ephemeral: true });
-            return;
-        }
-        await interaction.reply({ content: `❌ | لا توجد صورة مخصصة مسجلة للتوب رقم \`${topNumber}\`.`, ephemeral: true });
-    },
-
-    async handleRaidReset(interaction) {
-        if (!BYPASS_IDS.has(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
-            await interaction.reply({ content: "❌ | ليس لديك صلاحية!", ephemeral: true });
-            return;
-        }
-        const gid = interaction.guildId;
-        const member = interaction.options.getMember('member');
-        const data = loadRaidData();
-        if (!data[gid]) data[gid] = newGuildData();
-
-        if (member) {
-            data[gid].raider_stats[member.id] = 0;
-            saveRaidData(data);
-            await interaction.reply({ content: `✅ | تم تصفير رايدات ${member}`, ephemeral: true });
-        } else {
-            data[gid].raider_stats = {};
-            data[gid].win_streak = 0;
-            saveRaidData(data);
-            await interaction.reply({ content: "✅ | تم تصفير نقاط الجميع", ephemeral: true });
-        }
-        await module.exports.updateAllTops(interaction.client, gid, interaction.guild);
-    }
-};
+        for (const [roleId
