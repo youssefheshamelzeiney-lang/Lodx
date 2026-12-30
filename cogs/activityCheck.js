@@ -1,81 +1,67 @@
 const {
-  SlashCommandBuilder,
+  Client,
+  GatewayIntentBits,
   EmbedBuilder,
-  PermissionFlagsBits,
+  PermissionsBitField,
 } = require('discord.js');
 
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.MessageContent,
+  ],
+});
+
+const PREFIX = '!';
 const CHECK_EMOJI = '✅';
 
-// رتب مستثناة من الفحص (اختياري)
+// رتب مستثناة من الفحص (اختياري - مثلاً الإدارة أو البوتات)
 const IGNORED_ROLE_IDS = [
   // 'ROLE_ID_1',
 ];
 
-const activityCheckCommand = new SlashCommandBuilder()
-  .setName('activity-check')
-  .setDescription('[ Admin Only ] Start an activity check with ✅ reaction')
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-  .addIntegerOption((option) =>
-    option
-      .setName('minutes')
-      .setDescription('المدة بالدقائق (الافتراضي 60)')
-      .setMinValue(1)
-      .setMaxValue(10080)
-      .setRequired(false)
-  )
-  .addRoleOption((option) =>
-    option
-      .setName('role')
-      .setDescription('رتبة محددة لفحصها فقط (اختياري)')
-      .setRequired(false)
-  );
+client.on('messageCreate', async (message) => {
+  if (message.author.bot || !message.guild) return;
+  if (!message.content.startsWith(PREFIX)) return;
 
-// تخزين الرتبة الافتراضية لو حبيت تستخدم /set_activity_role
-const guildActivityRole = new Map();
+  const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
+  const command = args.shift()?.toLowerCase();
 
-async function handleSetActivityRole(interaction) {
-  const role = interaction.options.getRole('role', true);
-  guildActivityRole.set(interaction.guildId, role.id);
-  await interaction.reply({
-    content: `✅ تم تحديد رتبة الفحص الافتراضية: ${role}`,
-    ephemeral: true,
-  });
-}
+  if (command !== 'activitycheck') return;
 
-async function handleActivityCheck(interaction) {
-  if (!interaction.guild) return;
+  if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
+    return message.reply('❌ الأمر ده للإدارة فقط.');
+  }
 
-  const minutes = interaction.options.getInteger('minutes') ?? 60;
-  const targetRole =
-    interaction.options.getRole('role') ||
-    (guildActivityRole.get(interaction.guildId)
-      ? interaction.guild.roles.cache.get(guildActivityRole.get(interaction.guildId))
-      : null);
-
+  // المدة بالدقائق (الافتراضي 60 دقيقة)
+  const minutes = Number(args[0]) || 60;
   const durationMs = minutes * 60 * 1000;
 
   const embed = new EmbedBuilder()
     .setTitle('📋 Activity Check')
     .setDescription(
       `يا شباب، ده فحص تفاعل للسيرفر.\n` +
-        (targetRole ? `الرتبة المستهدفة: ${targetRole}\n` : '') +
-        `الكل يعمل رياكت ${CHECK_EMOJI} خلال **${minutes} دقيقة**، وإلا هيتم إرسال تنبيه في الخاص (وقد يترتب عليه الطرد).`
+      `الكل يعمل رياكت ${CHECK_EMOJI} خلال **${minutes} دقيقة**، وإلا هيتم إرسال تنبيه في الخاص (وقد يترتب عليه الطرد).`
     )
-    .setColor(0xb91c1c)
+    .setColor('#b91c1c')
     .setTimestamp();
 
-  await interaction.reply({
-    content: `✅ بدأ الـ Activity Check لمدة **${minutes} دقيقة**.`,
-    ephemeral: true,
-  });
-
-  const checkMessage = await interaction.channel.send({ embeds: [embed] });
+  const checkMessage = await message.channel.send({ embeds: [embed] });
   await checkMessage.react(CHECK_EMOJI);
 
+  await message.reply(
+    `✅ بدأ الفحص لمدة **${minutes} دقيقة**. هراجع الناس اللي معملتش رياكت وأبعتلهم في الخاص.`
+  );
+
+  // انتظار انتهاء المدة
   setTimeout(async () => {
     try {
-      await interaction.guild.members.fetch();
-      const fetchedMessage = await interaction.channel.messages.fetch(checkMessage.id);
+      // تحديث البيانات للتأكد من أحدث الأعضاء والرياكتات
+      await message.guild.members.fetch();
+      const fetchedMessage = await message.channel.messages.fetch(checkMessage.id);
       const reaction = fetchedMessage.reactions.cache.get(CHECK_EMOJI);
 
       const reactedUserIds = new Set();
@@ -86,13 +72,11 @@ async function handleActivityCheck(interaction) {
         }
       }
 
-      const targets = interaction.guild.members.cache.filter((member) => {
+      // تحديد الأعضاء المستهدفين (بدون البوتات وبدون الرتب المستثناة)
+      const targets = message.guild.members.cache.filter((member) => {
         if (member.user.bot) return false;
         if (reactedUserIds.has(member.id)) return false;
         if (member.roles.cache.some((r) => IGNORED_ROLE_IDS.includes(r.id))) {
-          return false;
-        }
-        if (targetRole && !member.roles.cache.has(targetRole.id)) {
           return false;
         }
         return true;
@@ -103,13 +87,14 @@ async function handleActivityCheck(interaction) {
       for (const [, member] of targets) {
         try {
           await member.send(
-            `⚠️ تنبيه من سيرفر **${interaction.guild.name}**\n` +
-              `مرحباً ${member.user.username}، لم تقم بالتفاعل (${CHECK_EMOJI}) على رسالة الـ **Activity Check**.\n` +
-              `برجاء التفاعل فوراً في السيرفر لتجنب الطرد.`
+            `⚠️ تنبيه من سيرفر **${message.guild.name}**\n` +
+            `مرحباً ${member.user.username}، لم تقم بالتفاعل (${CHECK_EMOJI}) على رسالة الـ **Activity Check**.\n` +
+            `برجاء التفاعل فوراً في السيرفر لتجنب الطرد.`
           );
         } catch {
           failedDm.push(member.user.tag);
         }
+        // تهدئة بسيطة لتجنب Rate Limit
         await new Promise((res) => setTimeout(res, 700));
       }
 
@@ -118,15 +103,11 @@ async function handleActivityCheck(interaction) {
         summary += `\n• مقدرتش أبعتلهم خاص (قافلين الـ DMs): ${failedDm.slice(0, 15).join(', ')}`;
       }
 
-      await interaction.channel.send(summary);
+      await message.channel.send(summary);
     } catch (err) {
       console.error('Activity Check Error:', err);
     }
   }, durationMs);
-}
+});
 
-module.exports = {
-  activityCheckCommand,
-  handleSetActivityRole,
-  handleActivityCheck,
-};
+client.login(process.env.DISCORD_TOKEN);
