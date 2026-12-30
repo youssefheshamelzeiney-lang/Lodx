@@ -128,6 +128,7 @@ client.once('clientReady', async () => {
 
     // ✅ تسجيل أوامر activityCheck تلقائياً (/set_activity_role و /activity_check)
     try {
+        console.log('DEBUG activityModule:', Object.keys(activityModule || {}), !!activityModule.setActivityRoleCommand, !!activityModule.activityCheckCommand);
         if (activityModule.setActivityRoleCommand && activityModule.activityCheckCommand) {
             await client.application.commands.create(activityModule.setActivityRoleCommand.toJSON());
             await client.application.commands.create(activityModule.activityCheckCommand.toJSON());
