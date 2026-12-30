@@ -5,7 +5,7 @@ const path = require('path');
 const CONFIG_FILE = path.join(__dirname, '../activity_config.json');
 const CHECK_EMOJI = '✅';
 const ACTIVITY_CHANNEL_ID = '1586029441270943785';
-const DEFAULT_COLLECTOR_MS = 24 * 60 * 60 * 1000; // 24 ساعة بدون ما يمسح الرسالة فجأة
+const DEFAULT_COLLECTOR_MS = 24 * 60 * 60 * 1000; // 24 ساعة
 
 function loadConfig() {
     if (fs.existsSync(CONFIG_FILE)) {
@@ -49,7 +49,7 @@ module.exports = {
         .setDescription('فحص التفاعل ومنح الرتبة للمتفاعلين + تنبيه في الخاص لمن لم يتفاعل.')
         .addAttachmentOption(option =>
             option.setName('video')
-                .setDescription('فيديو اختياري يتم إرساله أسفل رسالة الـ Activity Check')
+                .setDescription('فيديو اختياري يتم إرفاقه مع رسالة الـ Activity Check')
                 .setRequired(false))
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
@@ -107,7 +107,10 @@ module.exports = {
 
         const embed = new EmbedBuilder()
             .setTitle('✅ ACTIVITY CHECK')
-            .setDescription(`اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا`)
+            .setDescription(
+                `اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا\n` +
+                `React with ${CHECK_EMOJI} to confirm your activity in the server`
+            )
             .setColor(0x00FF00);
 
         const payload = {
@@ -116,7 +119,9 @@ module.exports = {
         };
 
         if (videoAttachment) {
-            payload.files = [{ attachment: videoAttachment.url, name: videoAttachment.name || 'activity_check.mp4' }];
+            const safeName = videoAttachment.name || 'activity_check.mp4';
+            payload.files = [{ attachment: videoAttachment.url, name: safeName }];
+            embed.setFooter({ text: `🎬 Video attached: ${safeName}` });
         }
 
         const message = await interaction.channel.send(payload);
@@ -160,9 +165,7 @@ module.exports = {
                 completeEmbed.setDescription('لم يتفاعل أي عضو خلال المدة المحددة!');
             }
 
-            // إبقاء الفيديو كما هو إن وجد وعدم مسح الرسالة القديمة فجأة
-            const editPayload = { content: null, embeds: [completeEmbed] };
-            await message.edit(editPayload).catch(() => {});
+            await message.edit({ content: null, embeds: [completeEmbed] }).catch(() => {});
 
             // إرسال تنبيه في الخاص للي معملش رياكت
             try {
