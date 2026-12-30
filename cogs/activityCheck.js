@@ -5,6 +5,7 @@ const path = require('path');
 const CONFIG_FILE = path.join(__dirname, '../activity_config.json');
 const CHECK_EMOJI = '✅';
 const ACTIVITY_CHANNEL_ID = '1586029441270943785';
+const DEFAULT_COLLECTOR_MS = 24 * 60 * 60 * 1000; // 24 ساعة بدون ما يمسح الرسالة فجأة
 
 function loadConfig() {
     if (fs.existsSync(CONFIG_FILE)) {
@@ -46,15 +47,9 @@ module.exports = {
     activityCheckCommand: new SlashCommandBuilder()
         .setName('activity_check')
         .setDescription('فحص التفاعل ومنح الرتبة للمتفاعلين + تنبيه في الخاص لمن لم يتفاعل.')
-        .addIntegerOption(option =>
-            option.setName('seconds')
-                .setDescription('مدة الفحص بالثواني (الافتراضي 5)')
-                .setMinValue(5)
-                .setMaxValue(86400)
-                .setRequired(false))
         .addAttachmentOption(option =>
             option.setName('video')
-                .setDescription('فيديو اختياري يتم إرساله مع رسالة الـ Activity Check')
+                .setDescription('فيديو اختياري يتم إرساله أسفل رسالة الـ Activity Check')
                 .setRequired(false))
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
@@ -100,9 +95,7 @@ module.exports = {
             return interaction.reply({ content: `❌ رتبة (${role.name}) أعلى من رتبتي أو تساويها.`, ephemeral: true });
         }
 
-        const seconds = interaction.options.getInteger('seconds') ?? 5;
         const videoAttachment = interaction.options.getAttachment('video');
-
         if (videoAttachment && !isVideoAttachment(videoAttachment)) {
             return interaction.reply({
                 content: '❌ الملف المرفق لازم يكون فيديو (مثل MP4 أو MOV أو WEBM).',
@@ -136,7 +129,7 @@ module.exports = {
             !user.bot &&
             !activeUsers.has(user.id);
 
-        const collector = message.createReactionCollector({ filter, time: seconds * 1000 });
+        const collector = message.createReactionCollector({ filter, time: DEFAULT_COLLECTOR_MS });
 
         collector.on('collect', async (reaction, user) => {
             activeUsers.add(user.id);
@@ -167,7 +160,9 @@ module.exports = {
                 completeEmbed.setDescription('لم يتفاعل أي عضو خلال المدة المحددة!');
             }
 
-            await message.edit({ content: null, embeds: [completeEmbed], files: [] }).catch(() => {});
+            // إبقاء الفيديو كما هو إن وجد وعدم مسح الرسالة القديمة فجأة
+            const editPayload = { content: null, embeds: [completeEmbed] };
+            await message.edit(editPayload).catch(() => {});
 
             // إرسال تنبيه في الخاص للي معملش رياكت
             try {
