@@ -355,7 +355,7 @@ module.exports = {
         if (message.author.id !== OWNER_ID) return;
 
         if (client.guilds.cache.size === 0) {
-            await message.channel.send("عيوني فهد، أنا لست منضماً إلى أي سيرفر حالياً.");
+            await message.channel.send("عيوني يوسف، أنا لست منضماً إلى أي سيرفر حالياً.");
             return;
         }
 
@@ -388,7 +388,7 @@ module.exports = {
 
         if (customId === "spy_server_select") {
             if (interaction.user.id !== OWNER_ID) {
-                await interaction.reply({ content: "عذراً، هذا الأمر خاص بفهد فقط!", ephemeral: true });
+                await interaction.reply({ content: "عذراً، هذا الأمر خاص بيوسف فقط!", ephemeral: true });
                 return;
             }
 
