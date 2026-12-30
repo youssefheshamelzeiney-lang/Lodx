@@ -495,3 +495,178 @@ client.on('interactionCreate', async interaction => {
             } else if (interaction.customId.startsWith('raid_result_')) {
                 await raidEndModule.handleRaidResultButton(interaction);
             } else if (interaction.customId.startsWith('rl_')) {
+                await raidLinesModule.handleComponent(interaction);
+            } else if (interaction.customId.startsWith('rr_')) {
+                await client.memberStatsCog.handleRaidRoleButton(interaction);
+            } else if (interaction.customId.startsWith('ab_')) {
+                await automodModule.handleButton(interaction);
+            } else if (interaction.customId.startsWith('cl_')) {
+                await cloneModule.handleButton(interaction);
+            } else if (interaction.customId.startsWith('ms_')) {
+                await messengerModule.handleButton(interaction);
+            } else if (interaction.customId.startsWith('tk_')) {
+                // ✅ أزرار نظام التذاكر: تُعالج بآخر الملف (tickets.handleInteraction)
+            } else {
+                await raidStartModule.handleButtonInteraction(interaction);
+            }
+        } catch (e) {
+            console.error("خطأ في معالجة الزر:", e);
+            try {
+                const msg = { content: "❌ | صار خطأ داخلي أثناء معالجة الزر.", ephemeral: true };
+                if (interaction.deferred || interaction.replied) await interaction.followUp(msg);
+                else await interaction.reply(msg);
+            } catch (_) {}
+        }
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('ms_')) {
+        try {
+            await messengerModule.handleSelect(interaction);
+        } catch (e) {
+            console.error("خطأ في قائمة الرسائل (mss):", e);
+        }
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('cl_')) {
+        try {
+            await cloneModule.handleSelect(interaction);
+        } catch (e) {
+            console.error("خطأ في قائمة النسخ:", e);
+        }
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('sc_')) {
+        try {
+            await shortcutsModule.handleSelect(interaction);
+        } catch (e) {
+            console.error("خطأ في قائمة الاختصارات:", e);
+        }
+    }
+
+    if (interaction.isModalSubmit()) {
+        console.log(`📝 نافذة: ${interaction.customId} | من: ${interaction.user.tag}`);
+        try {
+            if (interaction.customId === 'raid_start_modal') {
+                const serverLink = interaction.fields.getTextInputValue('server_link');
+                const difficulty = interaction.fields.getTextInputValue('difficulty');
+                const targets = interaction.fields.getTextInputValue('targets');
+                const counts = interaction.fields.getTextInputValue('counts');
+                const region = interaction.fields.getTextInputValue('region');
+                await raidStartModule.handleRaidStartModalSubmit(interaction, serverLink, difficulty, targets, counts, region);
+            } else if (interaction.customId === 'raid_end_info_modal') {
+                await raidEndModule.handleRaidInfoSubmit(interaction);
+            } else if (interaction.customId === 'raid_submit_modal') {
+                await raidEndModule.handleRaidSubmitModal(interaction);
+            } else if (interaction.customId === 'roblox_top_avatar_modal') {
+                await raidEndModule.handleRobloxTopAvatarSubmit(interaction);
+            } else if (interaction.customId === 'rl_modal') {
+                await raidLinesModule.handleComponent(interaction);
+            } else if (interaction.customId.startsWith('rr_edit_modal')) {
+                await client.memberStatsCog.handleRaidRoleModal(interaction);
+            } else if (interaction.customId.startsWith('ab_add_modal')) {
+                await automodModule.handleModal(interaction);
+            } else if (interaction.customId.startsWith('ms_')) {
+                await messengerModule.handleModal(interaction);
+            }
+        } catch (e) {
+            console.error("خطأ في معالجة Modal:", e);
+            try {
+                const msg = { content: "❌ | صار خطأ داخلي أثناء معالجة النافذة.", ephemeral: true };
+                if (interaction.deferred || interaction.replied) await interaction.followUp(msg);
+                else await interaction.reply(msg);
+            } catch (_) {}
+        }
+    }
+
+    try {
+        await botControl.handleInteraction(interaction, client);
+    } catch (e) {
+        console.error("خطأ في لوحة التحكم (botControl):", e);
+    }
+
+    try {
+        if (spyModule && spyModule.handleInteraction) {
+            await spyModule.handleInteraction(interaction, client);
+        }
+    } catch (e) {}
+
+    try {
+        const ticketsModule = require('./cogs/tickets.js');
+        if (ticketsModule && ticketsModule.handleInteraction) {
+            await ticketsModule.handleInteraction(interaction, client);
+        }
+    } catch (e) {
+        console.error("خطأ في نظام التذاكر:", e);
+    }
+});
+
+client.on('messageReactionAdd', async (reaction, user) => {
+    try {
+        if (user.bot) return;
+        if (reaction.partial) await reaction.fetch();
+        if (reaction.message.partial) await reaction.message.fetch();
+
+        const guild = reaction.message.guild;
+        if (!guild) return;
+        if (botControl.isGuildDisabled(guild.id)) return;
+
+        await translatorModule.handleRawReactionAdd({
+            user_id: user.id,
+            channel_id: reaction.message.channelId,
+            message_id: reaction.message.id,
+            emoji: reaction.emoji
+        }, client);
+    } catch (e) {
+        console.error("خطأ في نظام الترجمة:", e);
+    }
+});
+
+client.on('guildMemberUpdate', async (oldMember, newMember) => {
+    try {
+        if (botControl.isGuildDisabled(newMember.guild.id)) return;
+        await boostModule.handleMemberUpdate(oldMember, newMember);
+    } catch (e) {
+        console.error("خطأ في نظام البوست:", e);
+    }
+});
+
+// ✅ لما ينضاف البوت لسيرفر جديد، يوصل الأونر إشعار بالخاص
+client.on('guildCreate', async guild => {
+    try {
+        const owner = await client.users.fetch(OWNER_ID);
+        const embed = new EmbedBuilder()
+            .setColor(0x00C853)
+            .setTitle("📥 | انضفت لسيرفر جديد")
+            .setDescription(
+                `**الاسم:** ${guild.name}\n` +
+                `**ID:** \`${guild.id}\`\n` +
+                `**الأعضاء:** \`${guild.memberCount}\`\n` +
+                `**مالك السيرفر:** <@${guild.ownerId}>`
+            );
+        await owner.send({ embeds: [embed] });
+    } catch (e) {}
+});
+
+client.on('guildMemberAdd', async member => {
+    try {
+        if (botControl.isGuildDisabled(member.guild.id)) return;
+        if (welcomeModule && welcomeModule.handleMemberJoin) {
+            await welcomeModule.handleMemberJoin(member);
+        }
+    } catch (e) {}
+});
+
+client.on('guildMemberRemove', async member => {
+    try {
+        if (botControl.isGuildDisabled(member.guild.id)) return;
+        if (leaveModule && leaveModule.handleMemberRemove) {
+            await leaveModule.handleMemberRemove(member);
+        }
+    } catch (e) {}
+});
+
+process.on('unhandledRejection', error => {
+    console.error('⚠️ خطأ غير معالج:', error);
+});
+
+client.login(process.env.TOKEN);
