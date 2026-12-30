@@ -145,13 +145,17 @@ module.exports = {
                     m => !m.user.bot && !activeUsers.has(m.id)
                 );
 
+                const ACTIVITY_CHANNEL_ID = '1586029441270943785';
+                const warningText =
+                    `⚠️ تنبيه من سيرفر **${interaction.guild.name}**\n` +
+                    `لم يتم تسجيل تفاعلك على ✅ في روم [<#${ACTIVITY_CHANNEL_ID}>](https://discord.com/channels/1473751951945633998/1586029441270943785). يُرجى التفاعل هناك لتجنب الاستبعاد.\n\n` +
+                    `⚠️ Notice from **${interaction.guild.name}**\n` +
+                    `Your ✅ reaction wasn't recorded in [<#${ACTIVITY_CHANNEL_ID}>](https://discord.com/channels/1473751951945633998/1586029441270943785). Please react there to avoid removal.`;
+
                 const failedDms = [];
                 for (const [, member] of nonReacted) {
                     try {
-                        await member.send(
-                            `⚠️ تنبيه من سيرفر **${interaction.guild.name}**\n` +
-                            `لم تقم بالضغط على ${CHECK_EMOJI} في **Activity Check**. برجاء التفاعل لتجنب الطرد.`
-                        );
+                        await member.send(warningText);
                     } catch {
                         failedDms.push(member.user.tag);
                     }
