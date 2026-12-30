@@ -5,7 +5,6 @@ const path = require('path');
 const CONFIG_FILE = path.join(__dirname, '../activity_config.json');
 const CHECK_EMOJI = '✅';
 const ACTIVITY_CHANNEL_ID = '1586029441270943785';
-const DEFAULT_COLLECTOR_MS = 24 * 60 * 60 * 1000; // 24 ساعة
 
 function loadConfig() {
     if (fs.existsSync(CONFIG_FILE)) {
@@ -47,6 +46,12 @@ module.exports = {
     activityCheckCommand: new SlashCommandBuilder()
         .setName('activity_check')
         .setDescription('فحص التفاعل ومنح الرتبة للمتفاعلين + تنبيه في الخاص لمن لم يتفاعل.')
+        .addIntegerOption(option =>
+            option.setName('seconds')
+                .setDescription('مدة الفحص بالثواني (الافتراضي 5)')
+                .setMinValue(5)
+                .setMaxValue(86400)
+                .setRequired(false))
         .addAttachmentOption(option =>
             option.setName('video')
                 .setDescription('فيديو اختياري يتم إرفاقه مع رسالة الـ Activity Check')
@@ -95,7 +100,9 @@ module.exports = {
             return interaction.reply({ content: `❌ رتبة (${role.name}) أعلى من رتبتي أو تساويها.`, ephemeral: true });
         }
 
+        const seconds = interaction.options.getInteger('seconds') ?? 5;
         const videoAttachment = interaction.options.getAttachment('video');
+
         if (videoAttachment && !isVideoAttachment(videoAttachment)) {
             return interaction.reply({
                 content: '❌ الملف المرفق لازم يكون فيديو (مثل MP4 أو MOV أو WEBM).',
@@ -109,7 +116,8 @@ module.exports = {
             .setTitle('✅ ACTIVITY CHECK')
             .setDescription(
                 `اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا\n` +
-                `React with ${CHECK_EMOJI} to confirm your activity in the server`
+                `React with ${CHECK_EMOJI} to confirm your activity in the server\n` +
+                `*(${seconds}s / ${seconds} ثانية)*`
             )
             .setColor(0x00FF00);
 
@@ -119,9 +127,10 @@ module.exports = {
         };
 
         if (videoAttachment) {
-            const safeName = videoAttachment.name || 'activity_check.mp4';
-            payload.files = [{ attachment: videoAttachment.url, name: safeName }];
-            embed.setFooter({ text: `🎬 Video attached: ${safeName}` });
+            payload.files = [{
+                attachment: videoAttachment.url,
+                name: videoAttachment.name || 'activity_check.mp4'
+            }];
         }
 
         const message = await interaction.channel.send(payload);
@@ -134,7 +143,7 @@ module.exports = {
             !user.bot &&
             !activeUsers.has(user.id);
 
-        const collector = message.createReactionCollector({ filter, time: DEFAULT_COLLECTOR_MS });
+        const collector = message.createReactionCollector({ filter, time: seconds * 1000 });
 
         collector.on('collect', async (reaction, user) => {
             activeUsers.add(user.id);
@@ -165,7 +174,7 @@ module.exports = {
                 completeEmbed.setDescription('لم يتفاعل أي عضو خلال المدة المحددة!');
             }
 
-            await message.edit({ content: null, embeds: [completeEmbed] }).catch(() => {});
+            await message.edit({ content: null, embeds: [completeEmbed], files: [] }).catch(() => {});
 
             // إرسال تنبيه في الخاص للي معملش رياكت
             try {
