@@ -4,6 +4,7 @@ const path = require('path');
 
 const CONFIG_FILE = path.join(__dirname, '../activity_config.json');
 const CHECK_EMOJI = '✅';
+const ACTIVITY_CHANNEL_ID = '1586029441270943785';
 
 function loadConfig() {
     if (fs.existsSync(CONFIG_FILE)) {
@@ -24,6 +25,14 @@ function saveConfig(data) {
     }
 }
 
+function isVideoAttachment(attachment) {
+    if (!attachment) return false;
+    if (attachment.contentType && attachment.contentType.startsWith('video/')) {
+        return true;
+    }
+    return /\.(mp4|mov|webm|mkv|avi|m4v)(\?|$)/i.test(attachment.url || attachment.name || '');
+}
+
 module.exports = {
     setActivityRoleCommand: new SlashCommandBuilder()
         .setName('set_activity_role')
@@ -42,6 +51,10 @@ module.exports = {
                 .setDescription('مدة الفحص بالثواني (الافتراضي 5)')
                 .setMinValue(5)
                 .setMaxValue(86400)
+                .setRequired(false))
+        .addAttachmentOption(option =>
+            option.setName('video')
+                .setDescription('فيديو اختياري يتم إرساله مع رسالة الـ Activity Check')
                 .setRequired(false))
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
@@ -88,14 +101,32 @@ module.exports = {
         }
 
         const seconds = interaction.options.getInteger('seconds') ?? 5;
+        const videoAttachment = interaction.options.getAttachment('video');
+
+        if (videoAttachment && !isVideoAttachment(videoAttachment)) {
+            return interaction.reply({
+                content: '❌ الملف المرفق لازم يكون فيديو (مثل MP4 أو MOV أو WEBM).',
+                ephemeral: true
+            });
+        }
+
         await interaction.deferReply({ ephemeral: true });
 
         const embed = new EmbedBuilder()
             .setTitle('✅ ACTIVITY CHECK')
-            .setDescription(`اضغط على ${CHECK_EMOJI} لتأكيد تفاعلك والحصول على رتبة (${role})!\n*(متاح لمدة ${seconds} ثانية)*`)
+            .setDescription(`اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا`)
             .setColor(0x00FF00);
 
-        const message = await interaction.channel.send({ content: '@everyone', embeds: [embed] });
+        const payload = {
+            content: '@everyone',
+            embeds: [embed]
+        };
+
+        if (videoAttachment) {
+            payload.files = [{ attachment: videoAttachment.url, name: videoAttachment.name || 'activity_check.mp4' }];
+        }
+
+        const message = await interaction.channel.send(payload);
         await message.react(CHECK_EMOJI);
 
         const activeUsers = new Set();
@@ -136,7 +167,7 @@ module.exports = {
                 completeEmbed.setDescription('لم يتفاعل أي عضو خلال المدة المحددة!');
             }
 
-            await message.edit({ content: null, embeds: [completeEmbed] }).catch(() => {});
+            await message.edit({ content: null, embeds: [completeEmbed], files: [] }).catch(() => {});
 
             // إرسال تنبيه في الخاص للي معملش رياكت
             try {
@@ -145,12 +176,11 @@ module.exports = {
                     m => !m.user.bot && !activeUsers.has(m.id)
                 );
 
-                const ACTIVITY_CHANNEL_ID = '1586029441270943785';
                 const warningText =
                     `⚠️ تنبيه من سيرفر **${interaction.guild.name}**\n` +
-                    `لم يتم تسجيل تفاعلك على ✅ في روم [<#${ACTIVITY_CHANNEL_ID}>](https://discord.com/channels/1473751951945633998/1586029441270943785). يُرجى التفاعل هناك لتجنب الاستبعاد.\n\n` +
+                    `لم يتم تسجيل تفاعلك على ✅ في روم <#${ACTIVITY_CHANNEL_ID}>. يُرجى التفاعل هناك لتجنب الاستبعاد.\n\n` +
                     `⚠️ Notice from **${interaction.guild.name}**\n` +
-                    `Your ✅ reaction wasn't recorded in [<#${ACTIVITY_CHANNEL_ID}>](https://discord.com/channels/1473751951945633998/1586029441270943785). Please react there to avoid removal.`;
+                    `Your ✅ reaction wasn't recorded in <#${ACTIVITY_CHANNEL_ID}>. Please react there to avoid removal.`;
 
                 const failedDms = [];
                 for (const [, member] of nonReacted) {
