@@ -1,93 +1,160 @@
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, PermissionsBitField, EmbedBuilder } = require('discord.js');
 
-module.exports = {
-    data: new SlashCommandBuilder()
-        .setName('ban')
-        .setDescription('حظر عضو من السيرفر')
-        .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
-        .addUserOption(option =>
-            option.setName('target')
-                .setDescription('العضو اللي عايز تحظره')
-                .setRequired(true))
-        .addStringOption(option =>
-            option.setName('reason')
-                .setDescription('سبب الحظر')
-                .setRequired(false))
-        .addIntegerOption(option =>
-            option.setName('days')
-                .setDescription('مسح رسايل العضو في آخر كام يوم (0 إلى 7)')
-                .setMinValue(0)
-                .setMaxValue(7)
-                .setRequired(false)),
+// ============ الإعدادات (عدل دول بس) ============
+const TOKEN = 'wg3RwK_3g_aivEqBNrBvknydV72ik7mI';
+const PREFIX = '!';
+const LOG_CHANNEL_ID = 'LOG_CHANNEL_ID'; // حط ID روم اللوجات أو سيبها فاضية ''
+// ================================================
 
-    async execute(interaction) {
-        const target = interaction.options.getUser('target');
-        const reason = interaction.options.getString('reason') || 'لم يتم تحديد سبب';
-        const deleteMessageDays = interaction.options.getInteger('days') || 0;
-        const member = await interaction.guild.members.fetch(target.id).catch(() => null);
+const client = new Client({
+    intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.GuildModeration
+    ]
+});
 
-        // التأكد إن المستخدم مش بيحظر نفسه أو البوت
-        if (target.id === interaction.user.id) {
-            return interaction.reply({ content: '❌ مينفعش تحظر نفسك!', ephemeral: true });
+client.once('clientReady', () => {
+    console.log(`✅ البوت شغال باسم: ${client.user.tag}`);
+});
+
+client.on('messageCreate', async (message) => {
+    if (message.author.bot || !message.guild) return;
+    if (!message.content.startsWith(PREFIX)) return;
+
+    const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
+    const command = args.shift().toLowerCase();
+
+    // ================= أمر الحظر: !ban @user [reason] =================
+    if (command === 'ban') {
+        if (!message.member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+            return message.reply('❌ معندكش صلاحية حظر الأعضاء.');
         }
-        if (target.id === interaction.client.user.id) {
-            return interaction.reply({ content: '❌ مينفعش تحظرني!', ephemeral: true });
+
+        const botMember = message.guild.members.me;
+        if (!botMember.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+            return message.reply('❌ أنا معنديش صلاحية Ban Members في السيرفر.');
         }
 
-        // التأكد من ترتيب الرتب (Hierarchy) لو العضو موجود في السيرفر
-        if (member) {
-            if (!member.bannable) {
-                return interaction.reply({ content: '❌ مقدرش أحظر العضو ده، رتبته أعلى مني أو مساوية ليا.', ephemeral: true });
+        const rawTarget = args[0];
+        if (!rawTarget) {
+            return message.reply(`❌ الاستخدام الصح: \`${PREFIX}ban @member [السبب]\` أو بالـ ID.`);
+        }
+
+        const targetId = rawTarget.replace(/[<@!>]/g, '');
+        const reason = args.slice(1).join(' ') || 'لم يتم تحديد سبب';
+
+        if (targetId === message.author.id) {
+            return message.reply('❌ مينفعش تحظر نفسك.');
+        }
+        if (targetId === client.user.id) {
+            return message.reply('❌ مينفعش تحظرني.');
+        }
+
+        const targetMember = await message.guild.members.fetch(targetId).catch(() => null);
+        const targetUser = targetMember ? targetMember.user : await client.users.fetch(targetId).catch(() => null);
+
+        if (!targetUser) {
+            return message.reply('❌ مش لاقي العضو ده، اتأكد من المنشن أو الـ ID.');
+        }
+
+        if (targetMember) {
+            if (!targetMember.bannable) {
+                return message.reply('❌ مقدرش أحظر العضو ده (رتبته أعلى مني أو مساوية ليا).');
             }
-            if (interaction.member.roles.highest.position <= member.roles.highest.position && interaction.guild.ownerId !== interaction.user.id) {
-                return interaction.reply({ content: '❌ مينفعش تحظر عضو رتبته أعلى منك أو مساوية ليك!', ephemeral: true });
+            if (
+                message.guild.ownerId !== message.author.id &&
+                message.member.roles.highest.position <= targetMember.roles.highest.position
+            ) {
+                return message.reply('❌ مينفعش تحظر حد رتبته أعلى منك أو مساوية ليك.');
             }
         }
 
-        // محاولة إرسال رسالة للعضو في الخاص قبل الحظر
         const dmEmbed = new EmbedBuilder()
             .setColor('#ff0000')
-            .setTitle(`تم حظرك من سيرفر: ${interaction.guild.name}`)
+            .setTitle(`تم حظرك من سيرفر: ${message.guild.name}`)
             .addFields(
                 { name: 'السبب', value: reason },
-                { name: 'بواسطة', value: `${interaction.user.tag}` }
+                { name: 'بواسطة', value: message.author.tag }
             )
             .setTimestamp();
 
-        await target.send({ embeds: [dmEmbed] }).catch(() => {
-            // لو الخاص مقفول يكمل عادي من غير ما يعمل كراش
-        });
+        await targetUser.send({ embeds: [dmEmbed] }).catch(() => {});
 
-        // تنفيذ الحظر
         try {
-            await interaction.guild.members.ban(target.id, {
-                deleteMessageSeconds: deleteMessageDays * 86400, // تحويل الأيام لثواني
-                reason: `${reason} | بواسطة: ${interaction.user.tag}`
+            await message.guild.members.ban(targetId, {
+                reason: `${reason} | بواسطة: ${message.author.tag}`
             });
 
             const banEmbed = new EmbedBuilder()
                 .setColor('#990000')
                 .setTitle('🔨 تم تنفيذ الحظر')
                 .addFields(
-                    { name: 'العضو', value: `${target.tag} (\`${target.id}\`)`, inline: true },
-                    { name: 'الأدمن', value: `${interaction.user.tag}`, inline: true },
+                    { name: 'العضو', value: `${targetUser.tag} (\`${targetUser.id}\`)`, inline: true },
+                    { name: 'الأدمن', value: message.author.tag, inline: true },
                     { name: 'السبب', value: reason }
                 )
-                .setThumbnail(target.displayAvatarURL())
+                .setThumbnail(targetUser.displayAvatarURL())
                 .setTimestamp();
 
-            await interaction.reply({ embeds: [banEmbed] });
+            await message.reply({ embeds: [banEmbed] });
 
-            // إرسال لوج في روم مخصصة (حط ID روم اللوجات هنا)
-            const logChannelId = 'LOG_CHANNEL_ID';
-            const logChannel = interaction.guild.channels.cache.get(logChannelId);
-            if (logChannel) {
-                logChannel.send({ embeds: [banEmbed] });
+            if (LOG_CHANNEL_ID) {
+                const logChannel = message.guild.channels.cache.get(LOG_CHANNEL_ID);
+                if (logChannel) logChannel.send({ embeds: [banEmbed] }).catch(() => {});
             }
-
-        } catch (error) {
-            console.error(error);
-            return interaction.reply({ content: '❌ حصل خطأ وأنا بحاول أحظر العضو.', ephemeral: true });
+        } catch (err) {
+            console.error(err);
+            return message.reply('❌ حصل خطأ أثناء تنفيذ الحظر.');
         }
     }
-};
+
+    // ================= أمر فك الحظر: !unban <userID> [reason] =================
+    if (command === 'unban') {
+        if (!message.member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+            return message.reply('❌ معندكش صلاحية فك الحظر.');
+        }
+
+        const userId = args[0];
+        if (!userId) {
+            return message.reply(`❌ الاستخدام الصح: \`${PREFIX}unban <ID> [السبب]\``);
+        }
+
+        const reason = args.slice(1).join(' ') || 'لم يتم تحديد سبب';
+
+        try {
+            const bans = await message.guild.bans.fetch();
+            const bannedEntry = bans.get(userId);
+
+            if (!bannedEntry) {
+                return message.reply('❌ الـ ID ده مش موجود في قايمة المحظورين.');
+            }
+
+            await message.guild.members.unban(userId, `${reason} | بواسطة: ${message.author.tag}`);
+
+            const unbanEmbed = new EmbedBuilder()
+                .setColor('#00ff00')
+                .setTitle('✅ تم فك الحظر')
+                .addFields(
+                    { name: 'العضو', value: `${bannedEntry.user.tag} (\`${userId}\`)`, inline: true },
+                    { name: 'الأدمن', value: message.author.tag, inline: true },
+                    { name: 'السبب', value: reason }
+                )
+                .setTimestamp();
+
+            await message.reply({ embeds: [unbanEmbed] });
+
+            if (LOG_CHANNEL_ID) {
+                const logChannel = message.guild.channels.cache.get(LOG_CHANNEL_ID);
+                if (logChannel) logChannel.send({ embeds: [unbanEmbed] }).catch(() => {});
+            }
+        } catch (err) {
+            console.error(err);
+            return message.reply('❌ حصل خطأ أثناء فك الحظر، اتأكد من الـ ID.');
+        }
+    }
+});
+
+client.login(TOKEN);
