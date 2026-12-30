@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -112,18 +112,16 @@ module.exports = {
 
         await interaction.deferReply({ ephemeral: true });
 
-        const embed = new EmbedBuilder()
-            .setTitle('✅ ACTIVITY CHECK')
-            .setDescription(
-                `اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا\n` +
-                `React with ${CHECK_EMOJI} to confirm your activity in the server\n` +
-                `*(${seconds}s / ${seconds} ثانية)*`
-            )
-            .setColor(0x00FF00);
+        const startText =
+            `@everyone\n` +
+            `✅ **ACTIVITY CHECK**\n` +
+            `اضغط علي ${CHECK_EMOJI} لتاكيد تفاعلك ف السيرفر معنا\n` +
+            `React with ${CHECK_EMOJI} to confirm your activity in the server\n` +
+            `*(${seconds}s / ${seconds} ثانية)*`;
 
         const payload = {
-            content: '@everyone',
-            embeds: [embed]
+            content: startText,
+            embeds: []
         };
 
         if (videoAttachment) {
@@ -136,17 +134,20 @@ module.exports = {
         const message = await interaction.channel.send(payload);
         await message.react(CHECK_EMOJI);
 
-        const activeUsers = new Set();
+        const activeUsers = [];
+        const activeSet = new Set();
+
         const filter = (reaction, user) =>
             reaction.message.id === message.id &&
             reaction.emoji.name === CHECK_EMOJI &&
             !user.bot &&
-            !activeUsers.has(user.id);
+            !activeSet.has(user.id);
 
         const collector = message.createReactionCollector({ filter, time: seconds * 1000 });
 
         collector.on('collect', async (reaction, user) => {
-            activeUsers.add(user.id);
+            activeSet.add(user.id);
+            activeUsers.push(user.id);
             try {
                 const member = await interaction.guild.members.fetch(user.id);
                 if (member && !member.roles.cache.has(role.id)) {
@@ -158,29 +159,34 @@ module.exports = {
         });
 
         collector.on('end', async () => {
-            const usersArray = Array.from(activeUsers);
-            const completeEmbed = new EmbedBuilder()
-                .setTitle('✅ ACTIVITY CHECK COMPLETE!')
-                .setColor(0x0000FF);
+            const medals = ['🥇', '🥈', '🥉', '🏅', '🏅'];
+            let completeText =
+                `✅ **ACTIVITY CHECK COMPLETE!**\n` +
+                `هؤلاء هم أكثر أشخاص متفاعلين في السيرفر\n` +
+                `These are the most active members in the server\n\n`;
 
-            if (usersArray.length > 0) {
-                const medals = ['🥇', '🥈', '🥉', '🏅', '🏅', '🏅', '🏅', '🏅', '🏅', '🏅'];
-                let leaderboardText = `🏆 **تم منح رتبة (${role.name}) لكل من:**\n\n`;
-                for (let i = 0; i < Math.min(usersArray.length, 10); i++) {
-                    leaderboardText += `${medals[i] || '🔹'} ${i + 1}. <@${usersArray[i]}>\n`;
+            if (activeUsers.length > 0) {
+                const topFive = activeUsers.slice(0, 5);
+                for (let i = 0; i < topFive.length; i++) {
+                    const userId = topFive[i];
+                    let displayName = `<@${userId}>`;
+                    try {
+                        const member = await interaction.guild.members.fetch(userId);
+                        displayName = member?.displayName || member?.user?.username || `<@${userId}>`;
+                    } catch (_) {}
+                    completeText += `${medals[i] || '🔹'} ${i + 1}. ${displayName} (<@${userId}>)\n`;
                 }
-                completeEmbed.setDescription(leaderboardText);
             } else {
-                completeEmbed.setDescription('لم يتفاعل أي عضو خلال المدة المحددة!');
+                completeText += `لم يتفاعل أي عضو خلال المدة المحددة!\nNo members reacted during the specified time!`;
             }
 
-            await message.edit({ content: null, embeds: [completeEmbed], files: [] }).catch(() => {});
+            await message.edit({ content: completeText, embeds: [] }).catch(() => {});
 
             // إرسال تنبيه في الخاص للي معملش رياكت
             try {
                 await interaction.guild.members.fetch();
                 const nonReacted = interaction.guild.members.cache.filter(
-                    m => !m.user.bot && !activeUsers.has(m.id)
+                    m => !m.user.bot && !activeSet.has(m.id)
                 );
 
                 const warningText =
