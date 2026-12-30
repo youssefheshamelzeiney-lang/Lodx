@@ -471,7 +471,7 @@ module.exports = {
         const media = await collectMedia(message);
 
         if (!cleanPrompt && media.images.length === 0 && !media.video) {
-            await message.reply(media.notes.length ? `❌ ${media.notes.join("\n")}` : "هلا بيك! شكو ماكو؟");
+            await message.reply(media.notes.length ? `❌ ${media.notes.join("\n")}` : "هلا بيك..كيف اقدر اساعدك؟");
             return;
         }
 
