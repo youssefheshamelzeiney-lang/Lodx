@@ -7,8 +7,7 @@ const WELCOME_DATA_FILE = path.join(__dirname, '../welcome_data.json');
 function loadWelcomeData() {
     if (fs.existsSync(WELCOME_DATA_FILE)) {
         try {
-            const data = fs.readFileSync(WELCOME_DATA_FILE, 'utf8');
-            return JSON.parse(data);
+            return JSON.parse(fs.readFileSync(WELCOME_DATA_FILE, 'utf8'));
         } catch (error) {
             console.error('خطأ في قراءة بيانات الترحيب:', error);
             return {};
@@ -66,148 +65,115 @@ function buildWelcomeEmbed(gData, memberOrUser) {
     if (gData.image_url && isValidHttpUrl(gData.image_url)) {
         embed.setImage(gData.image_url);
     }
-
     return embed;
 }
 
-const welcomeSetupCommand = new SlashCommandBuilder()
-    .setName('welcome_setup')
-    .setDescription('تعيين روم الترحيب بالأعضاء الجدد لهذا السيرفر')
-    .addChannelOption(option =>
-        option.setName('channel')
-            .setDescription('روم الترحيب النصية')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(true))
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+const data = new SlashCommandBuilder()
+    .setName('welcome')
+    .setDescription('إعدادات نظام الترحيب بالأعضاء الجدد')
+    .addSubcommand(sub =>
+        sub.setName('setup')
+            .setDescription('تعيين روم الترحيب')
+            .addChannelOption(opt =>
+                opt.setName('channel')
+                    .setDescription('روم الترحيب النصية')
+                    .addChannelTypes(ChannelType.GuildText)
+                    .setRequired(true)))
+    .addSubcommand(sub =>
+        sub.setName('message')
+            .setDescription('تعديل رسالة الترحيب (استخدم {member} للمنشن)')
+            .addStringOption(opt =>
+                opt.setName('message')
+                    .setDescription('الرسالة الجديدة')
+                    .setRequired(true)))
+    .addSubcommand(sub =>
+        sub.setName('image')
+            .setDescription('تعديل صورة الترحيب أو كتابة none لإلغائها')
+            .addStringOption(opt =>
+                opt.setName('image_url')
+                    .setDescription('رابط الصورة (https://...) أو none')
+                    .setRequired(true)))
+    .addSubcommand(sub =>
+        sub.setName('test')
+            .setDescription('تجربة رسالة الترحيب لنفسك'));
 
-const welcomeMessageCommand = new SlashCommandBuilder()
-    .setName('welcome_message')
-    .setDescription('تعديل رسالة الترحيب (استخدم {member} للمنشن)')
-    .addStringOption(option =>
-        option.setName('message')
-            .setDescription('الرسالة الجديدة')
-            .setRequired(true))
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+async function execute(interaction) {
+    if (!interaction.guildId) return;
 
-const welcomeImageCommand = new SlashCommandBuilder()
-    .setName('welcome_image')
-    .setDescription('تعديل رابط صورة الترحيب (أو اكتب none لإلغائها)')
-    .addStringOption(option =>
-        option.setName('image_url')
-            .setDescription('رابط الصورة (https://...) أو none')
-            .setRequired(true))
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+        return interaction.reply({
+            content: '❌ | هذا الأمر متاح للإداريين (Administrator) فقط.',
+            flags: MessageFlags.Ephemeral
+        });
+    }
 
-const testWelcomeCommand = new SlashCommandBuilder()
-    .setName('test_welcome')
-    .setDescription('تجربة رسالة الترحيب لنفسك')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const sub = interaction.options.getSubcommand();
+    const gData = getGuildWelcome(interaction.guildId);
 
-const commands = [
-    welcomeSetupCommand,
-    welcomeMessageCommand,
-    welcomeImageCommand,
-    testWelcomeCommand
-];
-
-module.exports = {
-    commands,
-    welcomeSetupCommand,
-    welcomeMessageCommand,
-    welcomeImageCommand,
-    testWelcomeCommand,
-
-    async handleWelcomeSetup(interaction) {
-        if (!interaction.guildId) return;
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
+    if (sub === 'setup') {
         const channel = interaction.options.getChannel('channel');
-        if (!channel) {
-            await interaction.editReply({ content: '❌ | لم يتم العثور على القناة المحددة.' });
-            return;
-        }
-
-        const gData = getGuildWelcome(interaction.guildId);
         gData.channel_id = channel.id;
         updateGuildWelcome(interaction.guildId, gData);
+        return interaction.editReply({ content: `✅ تم ضبط روم الترحيب بنجاح: <#${channel.id}>` });
+    }
 
-        await interaction.editReply({ content: `✅ تم ضبط روم الترحيب بنجاح: <#${channel.id}>` });
-    },
-
-    async handleWelcomeMessage(interaction) {
-        if (!interaction.guildId) return;
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-        const messageText = interaction.options.getString('message');
-        const gData = getGuildWelcome(interaction.guildId);
-        gData.message = messageText;
+    if (sub === 'message') {
+        gData.message = interaction.options.getString('message');
         updateGuildWelcome(interaction.guildId, gData);
+        return interaction.editReply({ content: '✅ تم تحديث رسالة الترحيب بنجاح!' });
+    }
 
-        await interaction.editReply({ content: '✅ تم تحديث رسالة الترحيب بنجاح!' });
-    },
-
-    async handleWelcomeImage(interaction) {
-        if (!interaction.guildId) return;
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
+    if (sub === 'image') {
         const imageUrl = interaction.options.getString('image_url').trim();
-        const gData = getGuildWelcome(interaction.guildId);
-
         if (imageUrl.toLowerCase() === 'none' || imageUrl === '-') {
             gData.image_url = null;
             updateGuildWelcome(interaction.guildId, gData);
-            await interaction.editReply({ content: '✅ تم إزالة صورة الترحيب.' });
-            return;
+            return interaction.editReply({ content: '✅ تم إزالة صورة الترحيب.' });
         }
-
         if (!isValidHttpUrl(imageUrl)) {
-            await interaction.editReply({ content: '❌ | الرابط غير صالح. استخدم رابطاً يبدأ بـ http:// أو https://' });
-            return;
+            return interaction.editReply({ content: '❌ | الرابط غير صالح. استخدم رابطاً يبدأ بـ http:// أو https://' });
         }
-
         gData.image_url = imageUrl;
         updateGuildWelcome(interaction.guildId, gData);
+        return interaction.editReply({ content: '✅ تم تحديث صورة الترحيب بنجاح!' });
+    }
 
-        await interaction.editReply({ content: '✅ تم تحديث صورة الترحيب بنجاح!' });
-    },
-
-    async handleTestWelcome(interaction) {
-        if (!interaction.guildId) return;
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-        const gData = getGuildWelcome(interaction.guildId);
+    if (sub === 'test') {
         const embed = buildWelcomeEmbed(gData, interaction.user);
-
-        await interaction.editReply({
+        return interaction.editReply({
             content: interaction.user.toString(),
             embeds: [embed]
         });
-    },
+    }
+}
 
-    async handleMemberJoin(member) {
-        const gData = getGuildWelcome(member.guild.id);
-        if (!gData.channel_id) return;
+async function handleMemberJoin(member) {
+    const gData = getGuildWelcome(member.guild.id);
+    if (!gData.channel_id) return;
 
-        let channel = member.guild.channels.cache.get(gData.channel_id);
-        if (!channel) {
-            try {
-                channel = await member.guild.channels.fetch(gData.channel_id);
-            } catch (e) {
-                console.error('تعذر جلب روم الترحيب:', e);
-                return;
-            }
-        }
-
-        if (!channel || !channel.isTextBased()) return;
-
-        const embed = buildWelcomeEmbed(gData, member);
+    let channel = member.guild.channels.cache.get(gData.channel_id);
+    if (!channel) {
         try {
-            await channel.send({
-                content: member.toString(),
-                embeds: [embed]
-            });
+            channel = await member.guild.channels.fetch(gData.channel_id);
         } catch (e) {
-            console.error('تعذر إرسال رسالة الترحيب:', e);
+            console.error('تعذر جلب روم الترحيب:', e);
+            return;
         }
     }
+
+    if (!channel || !channel.isTextBased()) return;
+
+    const embed = buildWelcomeEmbed(gData, member);
+    try {
+        await channel.send({ content: member.toString(), embeds: [embed] });
+    } catch (e) {
+        console.error('تعذر إرسال رسالة الترحيب:', e);
+    }
+}
+
+module.exports = {
+    data,
+    execute,
+    handleMemberJoin
 };
