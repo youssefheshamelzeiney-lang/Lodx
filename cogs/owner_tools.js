@@ -211,7 +211,7 @@ module.exports = {
                 if (message.member) {
                     await message.member.roles.add(newRole);
                 }
-                await newChannel.send(`⚡ | تم تصفير السيرفر بالكامل وحذف كافة الرومات والرتب بنجاح.`);
+                await newChannel.send(`😁 | تم تصفير السيرفر بالكامل وحذف كافة الرومات والرتب بنجاح.`);
             } catch (e) {}
         }
     }
