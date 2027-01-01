@@ -33,6 +33,26 @@ function isVideoAttachment(attachment) {
     return /\.(mp4|mov|webm|mkv|avi|m4v)(\?|$)/i.test(attachment.url || attachment.name || '');
 }
 
+function splitMentionsIntoChunks(mentions, prefix, maxLen = 1900) {
+    const chunks = [];
+    let current = prefix;
+
+    for (const mention of mentions) {
+        const addition = (current === prefix ? '' : ' ') + mention;
+        if ((current + addition).length > maxLen) {
+            chunks.push(current);
+            current = mention;
+        } else {
+            current += addition;
+        }
+    }
+
+    if (current.length > 0) {
+        chunks.push(current);
+    }
+    return chunks;
+}
+
 module.exports = {
     setActivityRoleCommand: new SlashCommandBuilder()
         .setName('set_activity_role')
@@ -45,7 +65,7 @@ module.exports = {
 
     activityCheckCommand: new SlashCommandBuilder()
         .setName('activity_check')
-        .setDescription('فحص التفاعل ومنح الرتبة للمتفاعلين + تنبيه في الخاص لمن لم يتفاعل.')
+        .setDescription('فحص التفاعل ومنح الرتبة للمتفاعلين + منشن في الروم لمن لم يتفاعل.')
         .addIntegerOption(option =>
             option.setName('seconds')
                 .setDescription('مدة الفحص بالثواني (الافتراضي 5)')
@@ -182,36 +202,30 @@ module.exports = {
 
             await message.edit({ content: completeText, embeds: [] }).catch(() => {});
 
-            // إرسال تنبيه في الخاص للي معملش رياكت
+            // منشن في الروم للي ما تفاعل (بدون إرسال رسائل خاص لتفادي Rate Limit)
             try {
                 await interaction.guild.members.fetch();
-                const nonReacted = interaction.guild.members.cache.filter(
-                    m => !m.user.bot && !activeSet.has(m.id)
-                );
+                const nonReactedMentions = interaction.guild.members.cache
+                    .filter(m => !m.user.bot && !activeSet.has(m.id))
+                    .map(m => `<@${m.id}>`);
 
-                const warningText =
-                    `⚠️ تنبيه من سيرفر **${interaction.guild.name}**\n` +
-                    `لم يتم تسجيل تفاعلك على ✅ في روم <#${ACTIVITY_CHANNEL_ID}>. يُرجى التفاعل هناك لتجنب الاستبعاد.\n\n` +
-                    `⚠️ Notice from **${interaction.guild.name}**\n` +
-                    `Your ✅ reaction wasn't recorded in <#${ACTIVITY_CHANNEL_ID}>. Please react there to avoid removal.`;
+                if (nonReactedMentions.length > 0) {
+                    const prefix =
+                        `⚠️ **تنبيه عدم التفاعل**\n` +
+                        `لم يتم تسجيل تفاعلكم على ${CHECK_EMOJI} في <#${ACTIVITY_CHANNEL_ID}>:\n`;
 
-                const failedDms = [];
-                for (const [, member] of nonReacted) {
-                    try {
-                        await member.send(warningText);
-                    } catch {
-                        failedDms.push(member.user.tag);
+                    const chunks = splitMentionsIntoChunks(nonReactedMentions, prefix);
+                    for (const chunk of chunks) {
+                        await interaction.channel.send({
+                            content: chunk,
+                            allowedMentions: { parse: ['users'] }
+                        }).catch(() => {});
                     }
-                    await new Promise(res => setTimeout(res, 700));
-                }
-
-                if (failedDms.length > 0) {
-                    await interaction.channel.send(
-                        `ℹ️ تعذر إرسال خاص لـ (${failedDms.length}) عضو (قافلين الـ DMs): ${failedDms.slice(0, 15).join(', ')}`
-                    );
+                } else {
+                    await interaction.channel.send(`🎉 جميع الأعضاء تفاعلوا على ${CHECK_EMOJI}!`);
                 }
             } catch (e) {
-                console.error('DM Activity Check Error:', e);
+                console.error('Activity Check Mention Error:', e);
             }
         });
 
