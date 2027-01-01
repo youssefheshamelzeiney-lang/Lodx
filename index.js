@@ -155,6 +155,27 @@ client.once('clientReady', async () => {
         console.log(`⚠️ فشل تسجيل أمر /clear: ${e.message}`);
     }
 
+    // ✅ تسجيل أوامر الترحيب (welcome) تلقائياً
+    try {
+        const welcomeCmds = Array.isArray(welcomeModule.commands)
+            ? welcomeModule.commands
+            : [
+                welcomeModule.welcomeSetupCommand,
+                welcomeModule.welcomeMessageCommand,
+                welcomeModule.welcomeImageCommand,
+                welcomeModule.testWelcomeCommand
+            ].filter(Boolean);
+
+        for (const cmd of welcomeCmds) {
+            if (cmd && typeof cmd.toJSON === 'function') {
+                await client.application.commands.create(cmd.toJSON());
+                console.log(`✅ تم تسجيل الأمر /${cmd.name}`);
+            }
+        }
+    } catch (e) {
+        console.log(`⚠️ فشل تسجيل أوامر الترحيب: ${e.message}`);
+    }
+
     // ✅ تسجيل أمر التكت (/تكت) وحذف الأمر القديم /ticket اللي ما عنده معالج
     try {
         const ticketsModule = require('./cogs/tickets.js');
@@ -318,6 +339,8 @@ client.on('interactionCreate', async interaction => {
                 await welcomeModule.handleWelcomeImage(interaction);
             } else if (interaction.commandName === 'test_welcome') {
                 await welcomeModule.handleTestWelcome(interaction);
+            } else if (interaction.commandName === 'welcome' && typeof welcomeModule.execute === 'function') {
+                await welcomeModule.execute(interaction);
             }
             else if (interaction.commandName === 'leave_setup') {
                 await leaveModule.handleLeaveSetup(interaction);
